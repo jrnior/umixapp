@@ -1,6 +1,5 @@
 package com.example.umix.ui.screens
 
-import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -13,6 +12,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.AdminPanelSettings
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Group
@@ -74,11 +74,15 @@ fun ProfileScreen(
     onReviewClick: (ProfileReview, Album?) -> Unit,
     onEvaluateClick: () -> Unit,
     onCreateCommunityClick: () -> Unit,
+    onCommunityClick: (ProfileCommunity) -> Unit = {},
+    onCreatePlaylistClick: () -> Unit = {},
+    onPlaylistClick: (Playlist) -> Unit = {},
+    onAdminClick: () -> Unit = {},
+    onFeedClick: () -> Unit = {},
     onEditProfileClick: () -> Unit,
     onLogout: () -> Unit
 ) {
     val context = LocalContext.current
-    val soon: () -> Unit = { Toast.makeText(context, "Em breve", Toast.LENGTH_SHORT).show() }
 
     LaunchedEffect(user.username) {
         if (state.loadedFor == user.username) return@LaunchedEffect
@@ -108,6 +112,9 @@ fun ProfileScreen(
                     .padding(10.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                if (user.isAdmin) {
+                    BannerAction(Icons.Outlined.AdminPanelSettings, "Painel ADM", onAdminClick)
+                }
                 BannerAction(Icons.Outlined.Edit, "Editar perfil", onEditProfileClick)
                 BannerAction(Icons.AutoMirrored.Outlined.Logout, "Sair", onLogout)
             }
@@ -262,7 +269,7 @@ fun ProfileScreen(
             // ---------- Posts ----------
             if (user.reviews.isEmpty()) {
                 Spacer(Modifier.height(18.dp))
-                ProfileSectionTitle("Posts")
+                ProfileSectionTitle("Posts", onSeeMore = onFeedClick)
                 Spacer(Modifier.height(6.dp))
                 Text(
                     text = "Nenhuma avaliação ainda. Toque em “Avaliar um álbum” para publicar a primeira.",
@@ -271,7 +278,7 @@ fun ProfileScreen(
                 )
             } else {
                 Spacer(Modifier.height(18.dp))
-                ProfileSectionTitle("Posts", onSeeMore = soon)
+                ProfileSectionTitle("Posts", onSeeMore = onFeedClick)
                 Spacer(Modifier.height(10.dp))
                 user.reviews.forEachIndexed { index, review ->
                     if (index > 0) {
@@ -292,10 +299,28 @@ fun ProfileScreen(
             }
 
             // ---------- Playlists ----------
-            if (user.playlists.isNotEmpty()) {
-                Spacer(Modifier.height(16.dp))
-                ProfileSectionTitle("Playlists")
-                Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(16.dp))
+            ProfileSectionTitle("Playlists", onSeeMore = onCreatePlaylistClick, seeMoreLabel = "+ nova")
+            Spacer(Modifier.height(10.dp))
+            if (user.playlists.isEmpty()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(UmixCardYellow)
+                        .clickable(onClick = onCreatePlaylistClick)
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Outlined.Add, contentDescription = null, tint = UmixNavy, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        text = "Criar sua primeira playlist",
+                        style = TextStyle(fontFamily = Montserrat, fontWeight = FontWeight.SemiBold, fontSize = 12.sp),
+                        color = UmixTextDark
+                    )
+                }
+            } else {
                 Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     user.playlists.chunked(2).forEachIndexed { rowIndex, row ->
                         Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -304,7 +329,7 @@ fun ProfileScreen(
                                     playlist = playlist,
                                     fallback = PlaylistFallbacks[(rowIndex * 2 + i) % PlaylistFallbacks.size],
                                     modifier = Modifier.weight(1f),
-                                    onClick = soon
+                                    onClick = { onPlaylistClick(playlist) }
                                 )
                             }
                             if (row.size == 1) Spacer(Modifier.weight(1f))
@@ -326,7 +351,7 @@ fun ProfileScreen(
             horizontalArrangement = Arrangement.spacedBy(20.dp)
         ) {
             CreateCommunityCircle(onClick = onCreateCommunityClick)
-            user.communities.forEach { CommunityCircle(it, onClick = soon) }
+            user.communities.forEach { CommunityCircle(it, onClick = { onCommunityClick(it) }) }
         }
     }
 }
@@ -414,7 +439,11 @@ private fun Stat(value: String, label: String, width: Dp = 84.dp) {
 }
 
 @Composable
-private fun ProfileSectionTitle(text: String, onSeeMore: (() -> Unit)? = null) {
+private fun ProfileSectionTitle(
+    text: String,
+    onSeeMore: (() -> Unit)? = null,
+    seeMoreLabel: String = "ver mais"
+) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -427,7 +456,7 @@ private fun ProfileSectionTitle(text: String, onSeeMore: (() -> Unit)? = null) {
         )
         if (onSeeMore != null) {
             Text(
-                text = "ver mais",
+                text = seeMoreLabel,
                 style = UmixText.SeeMore,
                 modifier = Modifier
                     .clickable(onClick = onSeeMore)

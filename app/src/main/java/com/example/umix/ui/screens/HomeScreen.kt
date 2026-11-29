@@ -39,16 +39,16 @@ import androidx.compose.ui.unit.sp
 import com.example.umix.data.Album
 import com.example.umix.data.AlbumRepository
 import com.example.umix.data.Communities
+import com.example.umix.data.FeedPost
+import com.example.umix.data.Posts
 import com.example.umix.data.ProfileCommunity
 import com.example.umix.ui.components.CommunityAvatar
 import com.example.umix.ui.components.AlbumArt
 import com.example.umix.ui.components.UmixLogo
 import com.example.umix.ui.theme.*
 
-// ---------- Dados de exemplo (trocar por dados reais depois) ----------
-/** `query` é o termo usado para achar o álbum real no iTunes; título/artista são o fallback offline. */
+// ---------- Destaques editoriais da semana (carregados via iTunes API) ----------
 private data class AlbumUi(val query: String, val title: String, val artist: String, val rating: String, val colors: List<Color>)
-private data class ReviewUi(val author: String, val stars: Int, val text: String)
 private data class TopicUi(val comments: String, val title: String, val author: String)
 
 private val albums = listOf(
@@ -62,10 +62,6 @@ class HomeUiState {
     var featured by mutableStateOf<List<Album?>>(List(albums.size) { null })
     var loaded by mutableStateOf(false)
 }
-private val reviews = listOf(
-    ReviewUi("Bruno B.", 4, "“Equilibrium” prova que o retorno não precisa repetir a fórmula."),
-    ReviewUi("Junior G.", 3, "Produção impecável, mas a segunda metade perde o fôlego da abertura."),
-)
 private val topics = listOf(
     TopicUi("132 comentários", "O novo álbum do Cortis é o melhor do ano?", "iniciado por @açaidoJames"),
     TopicUi("88 comentários", "BTS deixou de ser hit depois que foram cancelados?", "iniciado por @gatinhadoJK"),
@@ -76,10 +72,14 @@ fun HomeScreen(
     state: HomeUiState,
     onPremiumClick: () -> Unit,
     onAlbumClick: (Album) -> Unit,
-    onNotificationsClick: () -> Unit
+    onNotificationsClick: () -> Unit,
+    onFeedClick: () -> Unit = {},
+    onPostClick: (FeedPost) -> Unit = {},
+    onCommunityClick: (ProfileCommunity) -> Unit = {},
+    onSearchTabClick: () -> Unit = {}
 ) {
-    // Só comunidades criadas por usuários do app
     val communities by Communities.repository.communities.collectAsState()
+    val feedPosts by Posts.repository.posts.collectAsState()
     val context = LocalContext.current
     val soon: () -> Unit = { Toast.makeText(context, "Em breve", Toast.LENGTH_SHORT).show() }
 
@@ -88,7 +88,6 @@ fun HomeScreen(
         if (state.loaded) return@LaunchedEffect
         val results = AlbumRepository().firstMatches(albums.map { it.query })
         state.featured = results
-        // Só marca como carregado se algo veio; senão tenta de novo na próxima vez que a Home abrir
         state.loaded = results.any { it != null }
     }
 
@@ -103,7 +102,7 @@ fun HomeScreen(
         HomeHeader(onPremiumClick = onPremiumClick, onBellClick = onNotificationsClick)
 
         Spacer(Modifier.height(10.dp))
-        SectionHeader("Na crítica essa semana", onSeeMore = soon)
+        SectionHeader("Na crítica essa semana", onSeeMore = onSearchTabClick)
         Spacer(Modifier.height(10.dp))
         Row(
             modifier = Modifier.padding(horizontal = 20.dp),
@@ -121,19 +120,40 @@ fun HomeScreen(
         }
 
         Spacer(Modifier.height(22.dp))
-        SectionHeader("Reviews em alta", onSeeMore = soon)
+        SectionHeader("Reviews em alta", onSeeMore = onFeedClick)
         Spacer(Modifier.height(10.dp))
-        Row(
-            modifier = Modifier
-                .padding(horizontal = 20.dp)
-                .height(IntrinsicSize.Min),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            reviews.forEach { ReviewCard(it, Modifier.weight(1f).fillMaxHeight()) }
+        val topReviews = feedPosts.take(2)
+        if (topReviews.isEmpty()) {
+            Text(
+                text = "Nenhuma review publicada ainda.",
+                style = TextStyle(fontFamily = Montserrat, fontSize = 12.sp),
+                color = UmixTextSoft,
+                modifier = Modifier.padding(horizontal = 20.dp)
+            )
+        } else {
+            Row(
+                modifier = Modifier
+                    .padding(horizontal = 20.dp)
+                    .height(IntrinsicSize.Min),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                topReviews.forEach { post ->
+                    ReviewCard(
+                        post = post,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight(),
+                        onClick = { onPostClick(post) }
+                    )
+                }
+                if (topReviews.size == 1) Spacer(Modifier.weight(1f))
+            }
         }
 
         Spacer(Modifier.height(22.dp))
-        SectionHeader("Tópicos do momento", onSeeMore = soon)
+        SectionHeader("Tópicos do momento", onSeeMore = {
+            communities.firstOrNull()?.let(onCommunityClick) ?: onFeedClick()
+        })
         Spacer(Modifier.height(10.dp))
         Row(
             modifier = Modifier
@@ -141,12 +161,14 @@ fun HomeScreen(
                 .height(IntrinsicSize.Min),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            topics.forEach { TopicCard(it, Modifier.weight(1f).fillMaxHeight(), onClick = soon) }
+            topics.forEach { TopicCard(it, Modifier.weight(1f).fillMaxHeight(), onClick = {
+                communities.firstOrNull()?.let(onCommunityClick) ?: soon()
+            }) }
         }
 
         Spacer(Modifier.height(22.dp))
         // No Figma este título está em serifa (os outros estão em sans)
-        SectionHeader("Comunidades pra você", onSeeMore = soon, serif = true)
+        SectionHeader("Comunidades pra você", onSeeMore = onSearchTabClick, serif = true)
         Spacer(Modifier.height(12.dp))
         if (communities.isEmpty()) {
             Text(
@@ -160,12 +182,14 @@ fun HomeScreen(
                 contentPadding = PaddingValues(horizontal = 20.dp),
                 horizontalArrangement = Arrangement.spacedBy(20.dp)
             ) {
-                items(communities, key = { it.name }) { CommunityBubble(it, onClick = soon) }
+                items(communities, key = { it.id.ifBlank { it.name } }) { c ->
+                    CommunityBubble(c, onClick = { onCommunityClick(c) })
+                }
             }
         }
 
         Spacer(Modifier.height(18.dp))
-        DiscoverButton(onClick = soon)
+        DiscoverButton(onClick = onFeedClick)
     }
 }
 
@@ -282,11 +306,12 @@ private fun AlbumCard(album: AlbumUi, real: Album?, modifier: Modifier = Modifie
 }
 
 @Composable
-private fun ReviewCard(review: ReviewUi, modifier: Modifier = Modifier) {
+private fun ReviewCard(post: FeedPost, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(16.dp))
             .background(UmixCardYellow)
+            .clickable(onClick = onClick)
             .padding(12.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -297,23 +322,25 @@ private fun ReviewCard(review: ReviewUi, modifier: Modifier = Modifier) {
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = review.author.first().toString(),
+                    text = post.authorName.firstOrNull()?.uppercase() ?: "?",
                     style = TextStyle(fontFamily = Montserrat, fontWeight = FontWeight.Bold, fontSize = 11.sp),
                     color = UmixYellow
                 )
             }
             Spacer(Modifier.width(8.dp))
             Text(
-                text = review.author,
+                text = post.authorName,
                 style = TextStyle(fontFamily = Montserrat, fontWeight = FontWeight.Medium, fontSize = 12.sp),
-                color = UmixTextDark
+                color = UmixTextDark,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
         Spacer(Modifier.height(4.dp))
         Row {
             repeat(5) { i ->
                 Icon(
-                    imageVector = if (i < review.stars) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                    imageVector = if (i < post.stars) Icons.Rounded.Star else Icons.Rounded.StarBorder,
                     contentDescription = null,
                     tint = UmixButtonYellow,
                     modifier = Modifier.size(14.dp)
@@ -322,9 +349,11 @@ private fun ReviewCard(review: ReviewUi, modifier: Modifier = Modifier) {
         }
         Spacer(Modifier.height(4.dp))
         Text(
-            text = review.text,
+            text = post.text.ifBlank { "${post.album.title} — ${post.album.artist}" },
             style = TextStyle(fontFamily = Montserrat, fontWeight = FontWeight.Normal, fontSize = 11.sp, lineHeight = 15.sp),
-            color = UmixTextSoft
+            color = UmixTextSoft,
+            maxLines = 3,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }

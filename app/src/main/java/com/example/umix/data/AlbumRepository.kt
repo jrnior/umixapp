@@ -28,6 +28,18 @@ class AlbumRepository(
     }
 
     /**
+     * Busca músicas avulsas pelo termo (para adicionar em playlists).
+     */
+    suspend fun searchSongs(term: String, limit: Int = 20): Result<List<Song>> = try {
+        val songs = api.searchSongs(term, limit = limit).results.mapNotNull { it.toSong() }
+        Result.success(songs.distinctBy { it.id })
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Result.failure(e)
+    }
+
+    /**
      * Músicas de um gênero. Tenta primeiro pelo índice de gênero do iTunes e, se não vier nada,
      * cai para uma busca comum pelo termo (ex.: "sertanejo").
      */

@@ -109,7 +109,11 @@ private val topComments = listOf(
 )
 
 @Composable
-fun SearchScreen(state: SearchUiState, onAlbumClick: (Album) -> Unit = {}) {
+fun SearchScreen(
+    state: SearchUiState,
+    onAlbumClick: (Album) -> Unit = {},
+    onCommunityClick: (ProfileCommunity) -> Unit = {}
+) {
     val query = state.query.trim()
     // Só comunidades criadas por usuários do app
     val communities by Communities.repository.communities.collectAsState()
@@ -254,7 +258,7 @@ fun SearchScreen(state: SearchUiState, onAlbumClick: (Album) -> Unit = {}) {
                         enter = fadeIn() + expandHorizontally(),
                         exit = fadeOut() + shrinkHorizontally()
                     ) {
-                        CommunityItem(c, Modifier.padding(end = 24.dp))
+                        CommunityItem(c, Modifier.padding(end = 24.dp), onClick = { onCommunityClick(c) })
                     }
                 }
             }
@@ -385,8 +389,14 @@ private fun ChipGrid(
 }
 
 @Composable
-private fun CommunityItem(community: ProfileCommunity, modifier: Modifier = Modifier) {
-    Column(modifier = modifier.width(96.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+private fun CommunityItem(community: ProfileCommunity, modifier: Modifier = Modifier, onClick: () -> Unit = {}) {
+    Column(
+        modifier = modifier
+            .width(96.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
         CommunityAvatar(community, size = 72.dp, iconSize = 20.dp)
         Spacer(Modifier.height(6.dp))
         Text(

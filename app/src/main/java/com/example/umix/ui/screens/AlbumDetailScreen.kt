@@ -53,10 +53,10 @@ private val SideLine = androidx.compose.ui.graphics.Color(0xFF53586E)
 fun AlbumDetailScreen(
     album: Album,
     onClose: () -> Unit,
-    onEvaluate: () -> Unit
+    onEvaluate: () -> Unit,
+    onAddToPlaylist: (List<Track>) -> Unit = {}
 ) {
     val context = LocalContext.current
-    val soon: () -> Unit = { Toast.makeText(context, "Em breve", Toast.LENGTH_SHORT).show() }
 
     // Faixas: null = carregando
     val repository = remember { AlbumRepository() }
@@ -114,7 +114,7 @@ fun AlbumDetailScreen(
 
             Spacer(Modifier.height(14.dp))
             ActionBar(
-                onAdd = soon,
+                onAdd = { onAddToPlaylist(tracks.orEmpty()) },
                 onEvaluate = onEvaluate,
                 // Play da barra: continua/pausa a faixa atual ou começa pela primeira com prévia
                 onPlay = {

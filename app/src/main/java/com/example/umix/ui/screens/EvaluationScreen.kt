@@ -41,13 +41,14 @@ fun EvaluationScreen(
     album: Album,
     onClose: () -> Unit,
     onSubmit: (rating: Int, text: String) -> Unit,
+    onAddToPlaylist: () -> Unit = {},
     initialRating: Int = 0,   // > 0 quando é edição de uma avaliação existente
     initialText: String = ""
 ) {
     var rating by remember(album.id) { mutableIntStateOf(initialRating) }
     var text by remember(album.id) { mutableStateOf(initialText) }
     val context = LocalContext.current
-    val soon: () -> Unit = { Toast.makeText(context, "Em breve", Toast.LENGTH_SHORT).show() }
+    val soon: () -> Unit = { Toast.makeText(context, "Use o detalhe do álbum para ouvir prévias", Toast.LENGTH_SHORT).show() }
 
     Box(
         modifier = Modifier
@@ -70,7 +71,7 @@ fun EvaluationScreen(
 
             Spacer(Modifier.height(10.dp))
             ActionBar(
-                onAdd = soon,
+                onAdd = onAddToPlaylist,
                 onEvaluate = {
                     if (rating == 0) {
                         Toast.makeText(context, "Escolha de 1 a 5 estrelas", Toast.LENGTH_SHORT).show()

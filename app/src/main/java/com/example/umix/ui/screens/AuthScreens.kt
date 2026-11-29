@@ -118,8 +118,16 @@ fun SignInScreen(
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
+    var showForgotPassword by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+
+    if (showForgotPassword) {
+        ForgotPasswordDialog(
+            initialLogin = email,
+            onDismiss = { showForgotPassword = false }
+        )
+    }
 
     AuthScaffold {
         Text(text = "bem-vindo de volta!", style = UmixText.ScreenTitle)
@@ -152,14 +160,12 @@ fun SignInScreen(
                 style = UmixText.Link.copy(textDecoration = TextDecoration.Underline),
                 modifier = Modifier
                     .align(Alignment.End)
-                    .clickable {
-                        Toast.makeText(context, "Recuperação de senha em breve", Toast.LENGTH_SHORT).show()
-                    }
+                    .clickable { showForgotPassword = true }
                     .padding(top = 6.dp, bottom = 4.dp)
             )
             Spacer(Modifier.height(40.dp))
             UmixButton(
-                text = "Entrar",
+                text = if (busy) "Entrando…" else "Entrar",
                 onClick = {
                     if (busy) return@UmixButton
                     if (email.isBlank() || password.isEmpty()) {
@@ -175,6 +181,84 @@ fun SignInScreen(
                     }
                 }
             )
+        }
+    }
+}
+
+@Composable
+private fun ForgotPasswordDialog(
+    initialLogin: String,
+    onDismiss: () -> Unit
+) {
+    var input by remember { mutableStateOf(initialLogin) }
+    var sending by remember { mutableStateOf(false) }
+    var sentTo by remember { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(UmixCream, androidx.compose.foundation.shape.RoundedCornerShape(28.dp))
+                .padding(22.dp)
+        ) {
+            Text(
+                text = "Recuperar senha",
+                style = UmixText.SectionTitleSerif.copy(fontSize = androidx.compose.ui.unit.TextUnit(20f, androidx.compose.ui.unit.TextUnitType.Sp)),
+                color = UmixTextDark
+            )
+            Spacer(Modifier.height(6.dp))
+            if (sentTo != null) {
+                Text(
+                    text = "Enviamos um link de redefinição de senha para $sentTo. Verifique sua caixa de entrada e spam.",
+                    style = UmixText.Small,
+                    color = UmixTextSoft
+                )
+                Spacer(Modifier.height(18.dp))
+                UmixButton(text = "Voltar para o login", onClick = onDismiss)
+            } else {
+                Text(
+                    text = "Digite o email ou @usuário da sua conta para receber o link de redefinição.",
+                    style = UmixText.Link,
+                    color = UmixTextSoft
+                )
+                Spacer(Modifier.height(14.dp))
+                UmixTextField(
+                    label = "Email ou @usuário:",
+                    value = input,
+                    onValueChange = { input = it },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email)
+                )
+                Spacer(Modifier.height(18.dp))
+                UmixButton(
+                    text = if (sending) "Enviando…" else "Enviar link de recuperação",
+                    onClick = {
+                        if (sending) return@UmixButton
+                        sending = true
+                        scope.launch {
+                            Accounts.repository.sendPasswordReset(input)
+                                .onSuccess { resolvedEmail ->
+                                    sentTo = resolvedEmail
+                                }
+                                .onFailure {
+                                    Toast.makeText(context, it.message ?: "Erro ao enviar recuperação", Toast.LENGTH_LONG).show()
+                                }
+                            sending = false
+                        }
+                    }
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = "Cancelar",
+                    style = UmixText.Small,
+                    color = UmixTextSoft,
+                    modifier = Modifier
+                        .align(Alignment.CenterHorizontally)
+                        .clickable(onClick = onDismiss)
+                        .padding(vertical = 6.dp, horizontal = 12.dp)
+                )
+            }
         }
     }
 }

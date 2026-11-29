@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "876286075383",
+    "project_id": "umix-45b23",
+    "storage_bucket": "umix-45b23.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:876286075383:android:c2d7931d9e7ea5dc41cef2",
+        "android_client_info": {
+          "package_name": "com.example.umix"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDCM3-xRacB_7jZAIu2Yz5Iv9fD8SGBjEg"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

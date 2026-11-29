@@ -1,0 +1,279 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    // Collection: users/{uid} (PII privada - leitura/escrita apenas pelo dono ou ADM)
+    //   - uid, name, username, email, birthDate, sign, joinedYear, bio,
+    //     isPremium, isAdmin, isBanned, avatarUrl, bannerUrl,
+    //     postCount, followers, following, followingUids,
+    //     artistOfMonth, reviews, playlists, communities
+    //
+    // Collection: users_public/{uid} (Perfil público sem PII/email/birthDate)
+    //   - uid, name, username, sign, joinedYear, bio, isPremium, isAdmin, isBanned,
+    //     avatarUrl, bannerUrl, postCount, followers, following, followingUids,
+    //     artistOfMonth, reviews, playlists, communities
+    //
+    // Collection: usernames/{handle}
+    //   - uid, email (usado no login/recuperação por @usuário via get pontual; list proibido)
+    //
+    // Collection: posts/{postId}
+    //   - authorUid, authorName, authorUsername, authorAvatarUrl, authorIsPremium,
+    //     album, stars, text, likesCount, likedBy, commentsCount, createdAt
+    //   Subcollection: posts/{postId}/comments/{commentId}
+    //     - authorUid, authorName, authorUsername, authorIsPremium, text, createdAt
+    //
+    // Collection: communities/{communityId}
+    //   - id, name, nameLower, members, highlight, imageUri, description,
+    //     createdBy, createdByUid, memberUids, memberNames, createdAt
+    //   Subcollection: communities/{communityId}/topics/{topicId}
+    //     - title, body, authorUid, authorName, authorUsername, commentsCount, createdAt
+    //
+    // Collection: payments/{paymentId}
+    //   - uid, userEmail, username, plan, method, amount, status,
+    //     mpPaymentId, qrCode, checkoutUrl, createdAt
+    //
+    // Subcollection: users/{uid}/notifications/{notifId}
+    //   - title, body, type, createdAt, read
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isAuthenticated() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.isAdmin == true;
+    }
+
+    function isNotBanned() {
+      return isAuthenticated() && (
+        !exists(/databases/$(database)/documents/users/$(request.auth.uid)) ||
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.isBanned != true
+      );
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function isValidEmail(email) {
+      return email is string &&
+        email.size() <= 160 &&
+        email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    function isValidUserSchema(data, isPrivate) {
+      let publicKeys = [
+        'uid', 'name', 'username', 'sign', 'joinedYear', 'bio',
+        'isPremium', 'isAdmin', 'isBanned', 'avatarUrl', 'bannerUrl',
+        'postCount', 'followers', 'following', 'followingUids',
+        'artistOfMonth', 'reviews', 'playlists', 'communities'
+      ];
+      let privateKeys = [
+        'uid', 'name', 'username', 'email', 'birthDate', 'sign', 'joinedYear', 'bio',
+        'isPremium', 'isAdmin', 'isBanned', 'avatarUrl', 'bannerUrl',
+        'postCount', 'followers', 'following', 'followingUids',
+        'artistOfMonth', 'reviews', 'playlists', 'communities'
+      ];
+      return (isPrivate ? hasOnlyAllowedFields(privateKeys) : hasOnlyAllowedFields(publicKeys)) &&
+        data.uid is string && data.uid.size() > 0 && data.uid.size() <= 128 &&
+        data.name is string && data.name.size() > 0 && data.name.size() <= 60 &&
+        data.username is string && data.username.size() > 0 && data.username.size() <= 30 &&
+        (!isPrivate || isValidEmail(data.email)) &&
+        data.bio is string && data.bio.size() <= 300 &&
+        data.isPremium is bool &&
+        data.isAdmin is bool &&
+        data.isBanned is bool &&
+        data.postCount is number && data.postCount >= 0 &&
+        data.followers is number && data.followers >= 0 &&
+        data.following is number && data.following >= 0 &&
+        data.followingUids is list && data.followingUids.size() <= 2000 &&
+        data.reviews is list && data.reviews.size() <= 500 &&
+        data.playlists is list && data.playlists.size() <= 200 &&
+        data.communities is list && data.communities.size() <= 200;
+    }
+
+    function isValidPost(data) {
+      return hasOnlyAllowedFields([
+        'authorUid', 'authorName', 'authorUsername', 'authorAvatarUrl', 'authorIsPremium',
+        'album', 'stars', 'text', 'likesCount', 'likedBy', 'commentsCount', 'createdAt'
+      ]) &&
+      data.authorUid is string && data.authorUid.size() > 0 && data.authorUid.size() <= 128 &&
+      data.authorName is string && data.authorName.size() > 0 && data.authorName.size() <= 60 &&
+      data.authorUsername is string && data.authorUsername.size() > 0 && data.authorUsername.size() <= 30 &&
+      data.authorIsPremium is bool &&
+      data.album is map &&
+      data.stars is int && data.stars >= 1 && data.stars <= 5 &&
+      data.text is string && data.text.size() <= 2000 &&
+      data.likesCount is number && data.likesCount >= 0 &&
+      data.likedBy is list && data.likedBy.size() <= 10000 &&
+      data.commentsCount is number && data.commentsCount >= 0 &&
+      data.createdAt is number;
+    }
+
+    function isValidCommunity(data) {
+      return hasOnlyAllowedFields([
+        'id', 'name', 'nameLower', 'members', 'highlight', 'imageUri',
+        'description', 'createdBy', 'createdByUid', 'memberUids', 'memberNames', 'createdAt'
+      ]) &&
+      data.name is string && data.name.size() > 0 && data.name.size() <= 50 &&
+      data.nameLower is string && data.nameLower.size() > 0 && data.nameLower.size() <= 50 &&
+      data.members is number && data.members >= 0 &&
+      data.highlight is bool &&
+      data.description is string && data.description.size() <= 500 &&
+      data.createdByUid is string && data.createdByUid.size() <= 128 &&
+      data.memberUids is list && data.memberUids.size() <= 5000 &&
+      data.memberNames is list && data.memberNames.size() <= 5000 &&
+      data.createdAt is number;
+    }
+
+    function isValidPayment(data) {
+      return hasOnlyAllowedFields([
+        'uid', 'userEmail', 'username', 'plan', 'method', 'amount', 'status',
+        'mpPaymentId', 'qrCode', 'checkoutUrl', 'createdAt'
+      ]) &&
+      data.uid is string && data.uid.size() > 0 && data.uid.size() <= 128 &&
+      isValidEmail(data.userEmail) &&
+      data.username is string && data.username.size() <= 30 &&
+      data.plan in ['Mensal', 'Anual'] &&
+      data.method is string && data.method.size() <= 80 &&
+      data.amount is number && data.amount > 0 && data.amount <= 1000 &&
+      data.status in ['pending', 'approved', 'rejected', 'in_process'] &&
+      data.createdAt is number;
+    }
+
+    // ---------- Perfis privados (contém email / nascimento) ----------
+    match /users/{userId} {
+      allow read: if isOwner(userId) || isAdmin();
+      allow create: if isOwner(userId) &&
+        isValidUserSchema(request.resource.data, true) &&
+        request.resource.data.uid == request.auth.uid &&
+        request.resource.data.isAdmin == false &&
+        request.resource.data.isBanned == false;
+      allow update: if isValidUserSchema(request.resource.data, true) && (
+        isAdmin() ||
+        (isOwner(userId) &&
+          request.resource.data.uid == resource.data.uid &&
+          request.resource.data.isAdmin == resource.data.isAdmin &&
+          request.resource.data.isBanned == resource.data.isBanned) ||
+        (isAuthenticated() &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['followers']))
+      );
+
+      match /notifications/{notifId} {
+        allow read, update: if isOwner(userId);
+        allow create: if isAuthenticated() &&
+          hasOnlyAllowedFields(['title', 'body', 'type', 'createdAt', 'read']) &&
+          request.resource.data.title is string && request.resource.data.title.size() <= 80 &&
+          request.resource.data.body is string && request.resource.data.body.size() <= 300;
+      }
+    }
+
+    // ---------- Perfis públicos (sem PII) ----------
+    match /users_public/{userId} {
+      allow read: if isAuthenticated();
+      allow create: if isOwner(userId) &&
+        isValidUserSchema(request.resource.data, false) &&
+        request.resource.data.uid == request.auth.uid &&
+        request.resource.data.isAdmin == false &&
+        request.resource.data.isBanned == false;
+      allow update: if isValidUserSchema(request.resource.data, false) && (
+        isAdmin() ||
+        (isOwner(userId) &&
+          request.resource.data.uid == resource.data.uid &&
+          request.resource.data.isAdmin == resource.data.isAdmin &&
+          request.resource.data.isBanned == resource.data.isBanned) ||
+        (isAuthenticated() &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['followers']))
+      );
+    }
+
+    // ---------- Lookup de @username para login e recuperação de senha ----------
+    match /usernames/{handle} {
+      allow get: if true;
+      allow list: if false;
+      allow create: if isAuthenticated() &&
+        !exists(/databases/$(database)/documents/usernames/$(handle)) &&
+        hasOnlyAllowedFields(['uid', 'email']) &&
+        request.resource.data.uid == request.auth.uid &&
+        isValidEmail(request.resource.data.email);
+      allow update, delete: if isAdmin();
+    }
+
+    // ---------- Posts públicos (reviews) ----------
+    match /posts/{postId} {
+      allow read: if isAuthenticated();
+      allow create: if isNotBanned() &&
+        isValidPost(request.resource.data) &&
+        request.resource.data.authorUid == request.auth.uid;
+      allow update: if isNotBanned() && isValidPost(request.resource.data) && (
+        isAdmin() ||
+        (request.resource.data.authorUid == resource.data.authorUid &&
+          request.auth.uid == resource.data.authorUid) ||
+        (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likedBy', 'likesCount'])) ||
+        (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['commentsCount']) &&
+          request.resource.data.commentsCount == resource.data.commentsCount + 1)
+      );
+      allow delete: if isAdmin() || (isAuthenticated() && resource.data.authorUid == request.auth.uid);
+
+      match /comments/{commentId} {
+        allow read: if isAuthenticated();
+        allow create: if isNotBanned() &&
+          hasOnlyAllowedFields(['authorUid', 'authorName', 'authorUsername', 'authorIsPremium', 'text', 'createdAt']) &&
+          request.resource.data.authorUid == request.auth.uid &&
+          request.resource.data.text is string &&
+          request.resource.data.text.size() > 0 &&
+          request.resource.data.text.size() <= 500;
+        allow delete: if isAdmin() || (isAuthenticated() && resource.data.authorUid == request.auth.uid);
+      }
+    }
+
+    // ---------- Comunidades ----------
+    match /communities/{communityId} {
+      allow read: if isAuthenticated();
+      allow create: if isNotBanned() &&
+        isValidCommunity(request.resource.data) &&
+        request.resource.data.createdByUid == request.auth.uid;
+      allow update: if isNotBanned() && isValidCommunity(request.resource.data) && (
+        isAdmin() ||
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberUids', 'memberNames', 'members'])
+      );
+      allow delete: if isAdmin();
+
+      match /topics/{topicId} {
+        allow read: if isAuthenticated();
+        allow create: if isNotBanned() &&
+          hasOnlyAllowedFields(['title', 'body', 'authorUid', 'authorName', 'authorUsername', 'commentsCount', 'createdAt']) &&
+          request.resource.data.authorUid == request.auth.uid &&
+          request.resource.data.title is string && request.resource.data.title.size() > 0 && request.resource.data.title.size() <= 100 &&
+          request.resource.data.body is string && request.resource.data.body.size() <= 2000;
+        allow delete: if isAdmin() || (isAuthenticated() && resource.data.authorUid == request.auth.uid);
+      }
+    }
+
+    // ---------- Pagamentos (Mercado Pago) ----------
+    match /payments/{paymentId} {
+      allow read: if isAdmin() || (isAuthenticated() && resource.data.uid == request.auth.uid);
+      allow create: if isAuthenticated() &&
+        isValidPayment(request.resource.data) &&
+        request.resource.data.uid == request.auth.uid;
+      allow update: if isAdmin() || (isAuthenticated() &&
+        resource.data.uid == request.auth.uid &&
+        isValidPayment(request.resource.data) &&
+        request.resource.data.uid == resource.data.uid);
+    }
+
+    // Negar qualquer outro caminho por padrão
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
