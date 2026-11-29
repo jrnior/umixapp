@@ -82,8 +82,8 @@ object DefaultPaymentRepository : PaymentRepository {
                     paymentMethodId = "pix",
                     payer = MpPayer(
                         email = user.email,
-                        firstName = user.firstName,
-                        lastName = user.name.substringAfter(' ', user.firstName),
+                        firstName = user.firstName.ifBlank { "Usuário" },
+                        lastName = user.name.substringAfter(' ', "").ifBlank { user.firstName.ifBlank { "uMix" } },
                         identification = if (cleanCpf.length == 11) MpIdentification("CPF", cleanCpf) else null
                     )
                 )
@@ -102,6 +102,9 @@ object DefaultPaymentRepository : PaymentRepository {
                 checkoutUrl = response.pointOfInteraction?.transactionData?.ticketUrl
             )
             persistPayment(record)
+            if (record.status == "approved" && user.uid.isNotBlank()) {
+                grantPremiumStatus(user.uid)
+            }
             Result.success(record)
         } else {
             // Modo Sandbox local quando MERCADO_PAGO_ACCESS_TOKEN ainda não foi preenchido
@@ -124,7 +127,7 @@ object DefaultPaymentRepository : PaymentRepository {
             Result.success(record)
         }
     } catch (e: Exception) {
-        Result.failure(AccountException(e.message ?: "Erro ao gerar PIX no Mercado Pago"))
+        Result.failure(AccountException(extractMpError(e, "Erro ao gerar PIX no Mercado Pago")))
     }
 
     override suspend fun createCardPayment(
@@ -167,7 +170,7 @@ object DefaultPaymentRepository : PaymentRepository {
                     token = tokenResponse.id,
                     payer = MpPayer(
                         email = user.email,
-                        firstName = user.firstName,
+                        firstName = user.firstName.ifBlank { "Usuário" },
                         identification = MpIdentification("CPF", cleanCpf)
                     )
                 )
@@ -184,6 +187,9 @@ object DefaultPaymentRepository : PaymentRepository {
                 mpPaymentId = response.id.toString()
             )
             persistPayment(record)
+            if (record.status == "approved" && user.uid.isNotBlank()) {
+                grantPremiumStatus(user.uid)
+            }
             Result.success(record)
         } else if (hasMercadoPagoCredentials && publicKey.isBlank()) {
             Result.failure(AccountException("Configure MERCADO_PAGO_PUBLIC_KEY no local.properties para tokenizar cartão"))
@@ -200,10 +206,13 @@ object DefaultPaymentRepository : PaymentRepository {
                 mpPaymentId = (1000000000L..9999999999L).random().toString()
             )
             persistPayment(record)
+            if (user.uid.isNotBlank()) {
+                grantPremiumStatus(user.uid)
+            }
             Result.success(record)
         }
     } catch (e: Exception) {
-        Result.failure(AccountException(e.message ?: "Erro ao processar cartão no Mercado Pago"))
+        Result.failure(AccountException(extractMpError(e, "Erro ao processar cartão no Mercado Pago")))
     }
 
     override suspend fun createCheckoutProPreference(
@@ -223,7 +232,7 @@ object DefaultPaymentRepository : PaymentRepository {
                             unitPrice = amount
                         )
                     ),
-                    payer = MpPayer(email = user.email, firstName = user.firstName),
+                    payer = MpPayer(email = user.email, firstName = user.firstName.ifBlank { "Usuário" }),
                     externalReference = "${user.uid}_${System.currentTimeMillis()}"
                 )
             )
@@ -263,7 +272,7 @@ object DefaultPaymentRepository : PaymentRepository {
             Result.success(record)
         }
     } catch (e: Exception) {
-        Result.failure(AccountException(e.message ?: "Erro ao criar Checkout Pro no Mercado Pago"))
+        Result.failure(AccountException(extractMpError(e, "Erro ao criar Checkout Pro no Mercado Pago")))
     }
 
     override suspend fun checkPaymentStatus(record: PaymentRecord): Result<PaymentRecord> = try {
@@ -275,9 +284,12 @@ object DefaultPaymentRepository : PaymentRepository {
             record.copy(status = "approved")
         }
         persistPayment(updated)
+        if (updated.status == "approved" && record.status != "approved" && record.uid.isNotBlank()) {
+            grantPremiumStatus(record.uid)
+        }
         Result.success(updated)
     } catch (e: Exception) {
-        Result.failure(AccountException(e.message ?: "Erro ao consultar status no Mercado Pago"))
+        Result.failure(AccountException(extractMpError(e, "Erro ao consultar status no Mercado Pago")))
     }
 
     override suspend fun listAllPayments(): Result<List<PaymentRecord>> {
@@ -318,18 +330,21 @@ object DefaultPaymentRepository : PaymentRepository {
         val updated = current.copy(status = "approved")
         persistPayment(updated)
         if (current.uid.isNotBlank()) {
-            Accounts.repository.updateUserFlags(
-                uid = current.uid,
-                isPremium = true,
-                isAdmin = false,
-                isBanned = false
-            )
-            // Preserva se o usuário já era admin ao aprovar pagamento
-            Accounts.repository.listAllUsers().getOrNull()?.firstOrNull { it.uid == current.uid }?.let { u ->
-                Accounts.repository.update(u.copy(isPremium = true))
-            }
+            grantPremiumStatus(current.uid)
         }
         return Result.success(updated)
+    }
+
+    private suspend fun grantPremiumStatus(uid: String) {
+        val user = Accounts.repository.listAllUsers().getOrNull()?.firstOrNull { it.uid == uid }
+        val isAdmin = user?.isAdmin ?: false
+        val isBanned = user?.isBanned ?: false
+        Accounts.repository.updateUserFlags(
+            uid = uid,
+            isPremium = true,
+            isAdmin = isAdmin,
+            isBanned = isBanned
+        )
     }
 
     private suspend fun persistPayment(record: PaymentRecord) {
@@ -353,6 +368,31 @@ object DefaultPaymentRepository : PaymentRepository {
                 ).awaitResult()
             }
         }
+    }
+
+    private fun extractMpError(e: Throwable, fallback: String): String {
+        if (e is retrofit2.HttpException) {
+            val errorJson = runCatching { e.response()?.errorBody()?.string() }.getOrNull()
+            if (!errorJson.isNullOrBlank()) {
+                runCatching {
+                    val obj = org.json.JSONObject(errorJson)
+                    if (obj.has("message") && obj.getString("message").isNotBlank()) {
+                        return "Mercado Pago: ${obj.getString("message")}"
+                    }
+                    if (obj.has("cause")) {
+                        val causeArr = obj.getJSONArray("cause")
+                        if (causeArr.length() > 0) {
+                            val firstCause = causeArr.getJSONObject(0)
+                            if (firstCause.has("description")) {
+                                return "Mercado Pago: ${firstCause.getString("description")}"
+                            }
+                        }
+                    }
+                }
+            }
+            return "Mercado Pago: $fallback (HTTP ${e.code()})"
+        }
+        return e.message ?: fallback
     }
 
     private fun guessCardBrand(digits: String): String = when {

@@ -28,14 +28,14 @@ class ForgotPasswordResultActivity : ComponentActivity() {
         val oobCode = uri?.getQueryParameter("oobCode").orEmpty()
         val mode = uri?.getQueryParameter("mode").orEmpty()
 
-        if (oobCode.isBlank() || mode != "resetPassword") {
+        if (oobCode.isBlank() || (mode != "resetPassword")) {
             Toast.makeText(this, "Link inválido ou expirado", Toast.LENGTH_LONG).show()
             finish()
             return
         }
 
         setContent {
-            ResetPasswordScreen(oobCode = oobCode, onDone = { finish() })
+            ResetPasswordScreen(oobCode = oobCode) { finish() }
         }
     }
 }
@@ -46,8 +46,8 @@ private fun ResetPasswordScreen(oobCode: String, onDone: () -> Unit) {
     val scope = rememberCoroutineScope()
     var newPassword by remember { mutableStateOf("") }
     var confirmPassword by remember { mutableStateOf("") }
-    var busy by remember { mutableStateOf(false) }
-    var success by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(value = false) }
+    var success by remember { mutableStateOf(value = false) }
 
     val cream = Color(0xFFF5F0E8)
     val brown = Color(0xFF5C4033)
@@ -59,24 +59,24 @@ private fun ResetPasswordScreen(oobCode: String, onDone: () -> Unit) {
                 .padding(horizontal = 32.dp)
                 .safeDrawingPadding(),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
+            verticalArrangement = Arrangement.Center,
         ) {
             if (success) {
                 Text(
                     text = "Senha alterada com sucesso!",
                     style = MaterialTheme.typography.headlineSmall,
-                    color = brown
+                    color = brown,
                 )
                 Spacer(Modifier.height(24.dp))
                 Text(
                     text = "Volte ao app e faça login com a nova senha.",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = brown
+                    color = brown,
                 )
                 Spacer(Modifier.height(32.dp))
                 Button(
                     onClick = onDone,
-                    colors = ButtonDefaults.buttonColors(containerColor = brown)
+                    colors = ButtonDefaults.buttonColors(containerColor = brown),
                 ) {
                     Text("Fechar", color = Color.White)
                 }
@@ -84,7 +84,7 @@ private fun ResetPasswordScreen(oobCode: String, onDone: () -> Unit) {
                 Text(
                     text = "Redefinir senha",
                     style = MaterialTheme.typography.headlineSmall,
-                    color = brown
+                    color = brown,
                 )
                 Spacer(Modifier.height(32.dp))
 
@@ -95,7 +95,7 @@ private fun ResetPasswordScreen(oobCode: String, onDone: () -> Unit) {
                     visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
                 )
                 Spacer(Modifier.height(16.dp))
 
@@ -106,7 +106,7 @@ private fun ResetPasswordScreen(oobCode: String, onDone: () -> Unit) {
                     visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
                 )
                 Spacer(Modifier.height(32.dp))
 
@@ -131,7 +131,7 @@ private fun ResetPasswordScreen(oobCode: String, onDone: () -> Unit) {
                                         Toast.makeText(
                                             context,
                                             e.message ?: "Erro ao redefinir senha",
-                                            Toast.LENGTH_LONG
+                                            Toast.LENGTH_LONG,
                                         ).show()
                                     } finally {
                                         busy = false
@@ -142,13 +142,13 @@ private fun ResetPasswordScreen(oobCode: String, onDone: () -> Unit) {
                     },
                     enabled = !busy,
                     colors = ButtonDefaults.buttonColors(containerColor = brown),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
                     if (busy) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(20.dp),
                             color = Color.White,
-                            strokeWidth = 2.dp
+                            strokeWidth = 2.dp,
                         )
                     } else {
                         Text("Redefinir senha", color = Color.White)

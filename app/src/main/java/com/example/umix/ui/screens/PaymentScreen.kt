@@ -4,8 +4,8 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.widget.Toast
+import androidx.core.net.toUri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -377,10 +377,11 @@ fun PaymentScreen(
                                 Toast.makeText(context, "Preencha todos os dados do cartão e CPF válido (11 dígitos)", Toast.LENGTH_SHORT).show()
                                 return@UmixButton
                             }
-                            val expMonth = expiry.take(2).toIntOrNull() ?: 1
-                            val expYear = expiry.drop(2).toIntOrNull() ?: 29
-                            if (expMonth !in 1..12) {
-                                Toast.makeText(context, "Mês de validade inválido", Toast.LENGTH_SHORT).show()
+                            val currentYearTwoDigits = java.util.Calendar.getInstance()[java.util.Calendar.YEAR] % 100
+                            val expMonth = expiry.take(2).toIntOrNull() ?: 0
+                            val expYear = expiry.drop(2).toIntOrNull() ?: 0
+                            if (expMonth !in 1..12 || expYear < currentYearTwoDigits) {
+                                Toast.makeText(context, "Data de validade do cartão inválida ou expirada", Toast.LENGTH_SHORT).show()
                                 return@UmixButton
                             }
                             busy = true
@@ -445,7 +446,7 @@ fun PaymentScreen(
                                             currentRecord = res
                                             res.checkoutUrl?.let { url ->
                                                 runCatching {
-                                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                                                    context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
                                                 }
                                             }
                                         }
@@ -467,7 +468,7 @@ fun PaymentScreen(
                                     .clickable {
                                         record.checkoutUrl?.let { url ->
                                             runCatching {
-                                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                                                context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
                                             }
                                         }
                                     },
