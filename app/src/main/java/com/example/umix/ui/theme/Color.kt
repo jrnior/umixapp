@@ -23,3 +23,6 @@ val UmixNavDark = Color(0xFF161B38)
 val UmixYellowBright = Color(0xFFFEF176)  // item selecionado da barra, comunidades
 val UmixGold = Color(0xFF8A7300)          // texto dos chips amarelos
 val UmixCommunityBlue = Color(0xFF7C90D3) // círculo azul das comunidades
+
+// Perfil
+val UmixDivider = Color(0xFFEFE6A8)       // linha entre os posts

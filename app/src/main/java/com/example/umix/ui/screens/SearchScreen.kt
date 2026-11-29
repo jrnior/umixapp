@@ -27,7 +27,6 @@ import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
-import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -44,6 +43,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.umix.data.Album
 import com.example.umix.data.AlbumRepository
+import com.example.umix.data.Communities
+import com.example.umix.data.ProfileCommunity
+import com.example.umix.data.Song
+import com.example.umix.ui.components.CommunityAvatar
 import com.example.umix.ui.components.AlbumArt
 import com.example.umix.ui.components.ChipAccent
 import com.example.umix.ui.components.UmixChip
@@ -53,53 +56,97 @@ import kotlinx.coroutines.delay
 /** Estado da busca: fica no app (fora da tela) para sobreviver à troca de abas. */
 class SearchUiState {
     var query by mutableStateOf("")
-    // Seleção inicial = a mostrada no Figma; toque para marcar/desmarcar
-    val moods = mutableStateListOf("Alegre", "Relaxar")
-    val occasions = mutableStateListOf("Estudo", "Heartbreak")
+    // Gênero escolhido (um por vez; tocar de novo desmarca) e músicas já carregadas por gênero
+    var selectedGenre by mutableStateOf<String?>(null)
+    var genreSongs by mutableStateOf<Map<String, List<Song>>>(emptyMap())
+    var genreLoading by mutableStateOf(false)
+    var genreError by mutableStateOf(false)
+    var genreExpanded by mutableStateOf(false)
 
     // Resultados da busca de álbuns (iTunes)
     var albums by mutableStateOf<List<Album>>(emptyList())
     var loading by mutableStateOf(false)
     var error by mutableStateOf(false)
     var lastQuery by mutableStateOf("")
+
+    // Álbuns reais do "Top comentados" (mesma ordem de topComments)
+    var topAlbums by mutableStateOf<List<Album?>>(emptyList())
+    var topLoaded by mutableStateOf(false)
 }
 
-private fun SnapshotStateList<String>.toggle(item: String) {
-    if (!remove(item)) add(item)
-}
 
 // ---------- Dados de exemplo ----------
-private val moodTags = listOf(
-    "Alegre" to ChipAccent.Blue, "Nostálgico" to ChipAccent.Yellow, "Intenso" to ChipAccent.Blue,
-    "Relaxar" to ChipAccent.Yellow, "Foco" to ChipAccent.Blue, "Dançar" to ChipAccent.Yellow,
-)
-private val occasionTags = listOf(
-    "Treino" to ChipAccent.Blue, "Estudo" to ChipAccent.Blue, "Festa" to ChipAccent.Yellow,
-    "Chuva" to ChipAccent.Blue, "Road trip" to ChipAccent.Blue, "Heartbreak" to ChipAccent.Yellow,
+/** Gêneros como no Apple Music. `term` é o nome do gênero na loja do iTunes (Brasil). */
+private data class Genre(val label: String, val term: String, val accent: ChipAccent)
+
+private val genres = listOf(
+    Genre("Pop", "Pop", ChipAccent.Blue),
+    Genre("Sertanejo", "Sertanejo", ChipAccent.Yellow),
+    Genre("Funk", "Funk", ChipAccent.Blue),
+    Genre("MPB", "MPB", ChipAccent.Yellow),
+    Genre("Rock", "Rock", ChipAccent.Blue),
+    Genre("Hip-Hop/Rap", "Hip-Hop/Rap", ChipAccent.Yellow),
+    Genre("Pagode", "Pagode", ChipAccent.Blue),
+    Genre("Samba", "Samba", ChipAccent.Yellow),
+    Genre("K-Pop", "K-Pop", ChipAccent.Blue),
+    Genre("Eletrônica", "Eletrônica", ChipAccent.Yellow),
+    Genre("R&B/Soul", "R&B/Soul", ChipAccent.Blue),
+    Genre("Alternativo", "Alternativo", ChipAccent.Yellow),
+    Genre("Jazz", "Jazz", ChipAccent.Blue),
+    Genre("Gospel", "Gospel", ChipAccent.Yellow),
+    Genre("Reggae", "Reggae", ChipAccent.Blue),
 )
 
-private data class SearchCommunity(val name: String, val members: String, val color: Color)
-private data class TopComment(val rank: Int, val title: String, val artist: String, val count: String, val colors: List<Color>)
+private const val GenrePreviewCount = 8
 
-private val searchCommunities = listOf(
-    SearchCommunity("Pagode no Quintal", "5,4k membros", UmixCommunityBlue),
-    SearchCommunity("Música Boa", "900 membros", UmixYellowBright),
-)
+/** `query` acha o álbum real no iTunes; título/artista/cores são o fallback offline. */
+private data class TopComment(val rank: Int, val query: String, val title: String, val artist: String, val count: String, val colors: List<Color>)
+
 private val topComments = listOf(
-    TopComment(1, "Okê", "Anitta", "412", listOf(Color(0xFFE6D5C3), Color(0xFFB5503F))),
-    TopComment(2, "Sequência Cunt", "Pedro Sampaio", "301", listOf(Color(0xFFE63E9B), Color(0xFF2A2F6B))),
-    TopComment(3, "Let it Go", "Frozen", "276", listOf(Color(0xFF2B6FA8), Color(0xFF0B1B3A))),
+    TopComment(1, "Anitta Okê", "Okê", "Anitta", "412", listOf(Color(0xFFE6D5C3), Color(0xFFB5503F))),
+    TopComment(2, "Pedro Sampaio Sequência", "Sequência Cunt", "Pedro Sampaio", "301", listOf(Color(0xFFE63E9B), Color(0xFF2A2F6B))),
+    TopComment(3, "Frozen Soundtrack", "Let it Go", "Frozen", "276", listOf(Color(0xFF2B6FA8), Color(0xFF0B1B3A))),
 )
 
 @Composable
 fun SearchScreen(state: SearchUiState, onAlbumClick: (Album) -> Unit = {}) {
     val query = state.query.trim()
+    // Só comunidades criadas por usuários do app
+    val communities by Communities.repository.communities.collectAsState()
     fun matches(vararg fields: String) = query.isEmpty() || fields.any { it.contains(query, ignoreCase = true) }
-    val noTop = topComments.none { matches(it.title, it.artist) }
+    fun realTop(index: Int): Album? = state.topAlbums.getOrNull(index)
+    fun topMatches(index: Int): Boolean {
+        val item = topComments[index]
+        val real = realTop(index)
+        return matches(item.title, item.artist, real?.title.orEmpty(), real?.artist.orEmpty())
+    }
+    val noTop = topComments.indices.none { topMatches(it) }
+
+    // Capas e dados reais do "Top comentados" (uma vez por sessão; tenta de novo se tudo falhar)
+    LaunchedEffect(Unit) {
+        if (state.topLoaded) return@LaunchedEffect
+        val results = AlbumRepository().firstMatches(topComments.map { it.query })
+        state.topAlbums = results
+        state.topLoaded = results.any { it != null }
+    }
 
     // Busca no iTunes: espera 400 ms parado de digitar (o LaunchedEffect cancela a busca anterior)
     val repository = remember { AlbumRepository() }
     val searching = query.length >= 2
+
+    // Músicas do gênero selecionado (guardadas em cache para não buscar de novo)
+    LaunchedEffect(state.selectedGenre) {
+        val label = state.selectedGenre ?: return@LaunchedEffect
+        state.genreExpanded = false
+        if (state.genreSongs.containsKey(label)) return@LaunchedEffect
+        val genre = genres.first { it.label == label }
+        state.genreLoading = true
+        state.genreError = false
+        repository.songsByGenre(genre.term)
+            .onSuccess { state.genreSongs = state.genreSongs + (label to it) }
+            .onFailure { state.genreError = true }
+        state.genreLoading = false
+    }
     LaunchedEffect(query) {
         if (query.length < 2) {
             state.albums = emptyList()
@@ -141,30 +188,74 @@ fun SearchScreen(state: SearchUiState, onAlbumClick: (Album) -> Unit = {}) {
         Spacer(Modifier.height(14.dp))
         SearchField(query = state.query, onQueryChange = { state.query = it })
 
-        Spacer(Modifier.height(22.dp))
-        SearchSectionTitle("Mood")
-        Spacer(Modifier.height(10.dp))
-        ChipGrid(tags = moodTags, selected = state.moods, onToggle = state.moods::toggle)
 
         Spacer(Modifier.height(22.dp))
-        SearchSectionTitle("Ocasião")
+        SearchSectionTitle("Gêneros")
         Spacer(Modifier.height(10.dp))
-        ChipGrid(tags = occasionTags, selected = state.occasions, onToggle = state.occasions::toggle)
+        ChipGrid(
+            tags = genres.map { it.label to it.accent },
+            selected = listOfNotNull(state.selectedGenre),
+            onToggle = { label -> state.selectedGenre = if (state.selectedGenre == label) null else label }
+        )
+
+        // Músicas do gênero escolhido
+        AnimatedVisibility(
+            visible = state.selectedGenre != null,
+            enter = fadeIn() + expandVertically(),
+            exit = fadeOut() + shrinkVertically()
+        ) {
+            val label = state.selectedGenre
+            val songs = label?.let { state.genreSongs[it] }.orEmpty()
+            Column {
+                Spacer(Modifier.height(18.dp))
+                Row(verticalAlignment = Alignment.Bottom) {
+                    SearchSectionTitle("Músicas de ${label.orEmpty()}")
+                    Spacer(Modifier.weight(1f))
+                    if (songs.size > GenrePreviewCount) {
+                        Text(
+                            text = if (state.genreExpanded) "ver menos" else "ver mais",
+                            style = UmixText.SeeMore,
+                            modifier = Modifier
+                                .clickable { state.genreExpanded = !state.genreExpanded }
+                                .padding(vertical = 4.dp)
+                        )
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                val shown = if (state.genreExpanded) songs else songs.take(GenrePreviewCount)
+                shown.forEach { song ->
+                    SongRow(song) { song.album()?.let(onAlbumClick) }
+                }
+                when {
+                    state.genreLoading && songs.isEmpty() -> SearchStatusText("Carregando músicas…")
+                    state.genreError && songs.isEmpty() -> SearchStatusText("Não foi possível carregar agora. Verifique sua conexão.")
+                    !state.genreLoading && songs.isEmpty() -> SearchStatusText("Nenhuma música encontrada para este gênero.")
+                }
+            }
+        }
 
         Spacer(Modifier.height(22.dp))
         SearchSectionTitle("Comunidades em alta")
         Spacer(Modifier.height(14.dp))
+        if (communities.none { matches(it.name) }) {
+            SearchStatusText(
+                if (communities.isEmpty()) "Nenhuma comunidade criada ainda. Crie a primeira pelo seu Perfil!"
+                else "Nenhuma comunidade para “$query”"
+            )
+        }
         Row(
             modifier = Modifier.horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(0.dp)
         ) {
-            searchCommunities.forEach { c ->
-                AnimatedVisibility(
-                    visible = matches(c.name),
-                    enter = fadeIn() + expandHorizontally(),
-                    exit = fadeOut() + shrinkHorizontally()
-                ) {
-                    CommunityItem(c, Modifier.padding(end = 24.dp))
+            communities.forEach { c ->
+                key(c.name) {
+                    AnimatedVisibility(
+                        visible = matches(c.name),
+                        enter = fadeIn() + expandHorizontally(),
+                        exit = fadeOut() + shrinkHorizontally()
+                    ) {
+                        CommunityItem(c, Modifier.padding(end = 24.dp))
+                    }
                 }
             }
         }
@@ -182,13 +273,14 @@ fun SearchScreen(state: SearchUiState, onAlbumClick: (Album) -> Unit = {}) {
         } else {
             SearchSectionTitle("Top comentados")
             Spacer(Modifier.height(8.dp))
-            topComments.forEach { item ->
+            topComments.forEachIndexed { index, item ->
+                val real = realTop(index)
                 AnimatedVisibility(
-                    visible = matches(item.title, item.artist),
+                    visible = topMatches(index),
                     enter = fadeIn() + expandVertically(),
                     exit = fadeOut() + shrinkVertically()
                 ) {
-                    TopCommentRow(item)
+                    TopCommentRow(item, real, onClick = { real?.let(onAlbumClick) })
                 }
             }
             AnimatedVisibility(visible = noTop, enter = fadeIn(), exit = fadeOut()) {
@@ -293,21 +385,9 @@ private fun ChipGrid(
 }
 
 @Composable
-private fun CommunityItem(community: SearchCommunity, modifier: Modifier = Modifier) {
+private fun CommunityItem(community: ProfileCommunity, modifier: Modifier = Modifier) {
     Column(modifier = modifier.width(96.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(
-            modifier = Modifier
-                .size(72.dp)
-                .background(community.color, CircleShape),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = Icons.Outlined.Group,
-                contentDescription = null,
-                tint = UmixNavy,
-                modifier = Modifier.size(20.dp)
-            )
-        }
+        CommunityAvatar(community, size = 72.dp, iconSize = 20.dp)
         Spacer(Modifier.height(6.dp))
         Text(
             text = community.name,
@@ -318,7 +398,7 @@ private fun CommunityItem(community: SearchCommunity, modifier: Modifier = Modif
             overflow = TextOverflow.Ellipsis
         )
         Text(
-            text = community.members,
+            text = "${formatCount(community.members)} ${if (community.members == 1) "membro" else "membros"}",
             style = TextStyle(fontFamily = Montserrat, fontWeight = FontWeight.Normal, fontSize = 9.sp),
             color = UmixTextSoft
         )
@@ -326,10 +406,11 @@ private fun CommunityItem(community: SearchCommunity, modifier: Modifier = Modif
 }
 
 @Composable
-private fun TopCommentRow(item: TopComment) {
+private fun TopCommentRow(item: TopComment, real: Album?, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .clickable(enabled = real != null, onClick = onClick)
             .padding(vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -343,21 +424,24 @@ private fun TopCommentRow(item: TopComment) {
             colors = item.colors,
             modifier = Modifier.size(40.dp),
             shape = RoundedCornerShape(8.dp),
-            iconSize = 18.dp
+            iconSize = 18.dp,
+            imageUrl = real?.coverUrl
         )
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(
-                text = item.title,
+                text = real?.title ?: item.title,
                 style = TextStyle(fontFamily = Montserrat, fontWeight = FontWeight.Bold, fontSize = 13.sp),
                 color = UmixTextDark,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             Text(
-                text = item.artist,
+                text = real?.artist ?: item.artist,
                 style = TextStyle(fontFamily = Montserrat, fontWeight = FontWeight.Normal, fontSize = 10.sp),
-                color = UmixTextSoft
+                color = UmixTextSoft,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
         Text(text = item.count, style = UmixText.Mono10, color = UmixAccentBlue)
@@ -372,6 +456,44 @@ private fun SearchStatusText(text: String) {
         color = UmixTextSoft,
         modifier = Modifier.padding(vertical = 8.dp)
     )
+}
+
+/** Música do gênero: capa, nome, artista · álbum e ano. Toque abre o álbum. */
+@Composable
+private fun SongRow(song: Song, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(enabled = song.albumId != null, onClick = onClick)
+            .padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        AlbumArt(
+            colors = listOf(UmixCardYellow, UmixYellowBright),
+            modifier = Modifier.size(40.dp),
+            shape = RoundedCornerShape(8.dp),
+            iconSize = 18.dp,
+            imageUrl = song.coverUrl
+        )
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = song.name,
+                style = TextStyle(fontFamily = Montserrat, fontWeight = FontWeight.Bold, fontSize = 13.sp),
+                color = UmixTextDark,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = listOfNotNull(song.artist, song.albumTitle).joinToString(" · "),
+                style = TextStyle(fontFamily = Montserrat, fontWeight = FontWeight.Normal, fontSize = 10.sp),
+                color = UmixTextSoft,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        song.year?.let { Text(text = it, style = UmixText.Mono10, color = UmixAccentBlue) }
+    }
 }
 
 /** Mesma linha do "Top comentados", mas com os dados do iTunes (capa real, título, artista e ano). */

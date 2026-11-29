@@ -25,8 +25,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import com.example.umix.R
+import com.example.umix.data.Accounts
+import com.example.umix.data.UserProfile
 import com.example.umix.ui.components.*
 import com.example.umix.ui.theme.*
+import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -109,12 +112,14 @@ private fun GoogleButton(onClick: () -> Unit) {
 // -----------------------------------------------------------------------------
 @Composable
 fun SignInScreen(
-    onLoginSuccess: () -> Unit,
+    onLoginSuccess: (UserProfile) -> Unit,
     onGoToSignUp: () -> Unit,
 ) {
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
 
     AuthScaffold {
         Text(text = "bem-vindo de volta!", style = UmixText.ScreenTitle)
@@ -129,7 +134,7 @@ fun SignInScreen(
 
         Column(Modifier.padding(horizontal = 52.dp)) {
             UmixTextField(
-                label = "Email:",
+                label = "Email ou @usuário:",
                 value = email,
                 onValueChange = { email = it },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email)
@@ -156,12 +161,17 @@ fun SignInScreen(
             UmixButton(
                 text = "Entrar",
                 onClick = {
-                    // Credenciais do protótipo original: junior / junior123
-                    val user = email.trim()
-                    if ((user == "junior" || user == "junior@umix.com") && password == "junior123") {
-                        onLoginSuccess()
-                    } else {
-                        Toast.makeText(context, "Use: junior@umix.com / junior123", Toast.LENGTH_SHORT).show()
+                    if (busy) return@UmixButton
+                    if (email.isBlank() || password.isEmpty()) {
+                        Toast.makeText(context, "Preencha email e senha", Toast.LENGTH_SHORT).show()
+                        return@UmixButton
+                    }
+                    busy = true
+                    scope.launch {
+                        Accounts.repository.signIn(email, password)
+                            .onSuccess(onLoginSuccess)
+                            .onFailure { Toast.makeText(context, it.message ?: "Erro ao entrar", Toast.LENGTH_SHORT).show() }
+                        busy = false
                     }
                 }
             )
@@ -174,9 +184,11 @@ fun SignInScreen(
 // -----------------------------------------------------------------------------
 @Composable
 fun SignUpScreen(
-    onSignUpSuccess: () -> Unit,
+    onSignUpSuccess: (UserProfile) -> Unit,
     onGoToSignIn: () -> Unit,
 ) {
+    var busy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     var username by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
@@ -229,12 +241,21 @@ fun SignUpScreen(
             UmixButton(
                 text = "Criar",
                 onClick = {
+                    if (busy) return@UmixButton
                     val error = validateSignUp(username, email, password, birthDigits)
-                    if (error == null) {
-                        Toast.makeText(context, "Conta criada!", Toast.LENGTH_SHORT).show()
-                        onSignUpSuccess()
-                    } else {
+                    if (error != null) {
                         Toast.makeText(context, error, Toast.LENGTH_SHORT).show()
+                        return@UmixButton
+                    }
+                    busy = true
+                    scope.launch {
+                        Accounts.repository.signUp(username, email, password, birthDigits)
+                            .onSuccess {
+                                Toast.makeText(context, "Conta criada! Bem-vindo(a), @${it.username}", Toast.LENGTH_SHORT).show()
+                                onSignUpSuccess(it)
+                            }
+                            .onFailure { Toast.makeText(context, it.message ?: "Erro ao criar conta", Toast.LENGTH_SHORT).show() }
+                        busy = false
                     }
                 }
             )
