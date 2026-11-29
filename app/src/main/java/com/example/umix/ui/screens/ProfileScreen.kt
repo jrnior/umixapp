@@ -80,6 +80,7 @@ fun ProfileScreen(
     onAdminClick: () -> Unit = {},
     onFeedClick: () -> Unit = {},
     onEditProfileClick: () -> Unit,
+    onFollowListClick: (FollowTab) -> Unit = {},
     onLogout: () -> Unit
 ) {
     val context = LocalContext.current
@@ -197,8 +198,8 @@ fun ProfileScreen(
             Spacer(Modifier.height(14.dp))
             Row {
                 Stat(formatCount(user.postCount), "posts")
-                Stat(formatCount(user.followers), "seguidores")
-                Stat(formatCount(user.following), "seguindo")
+                Stat(formatCount(user.followers), "seguidores", onClick = { onFollowListClick(FollowTab.Followers) })
+                Stat(formatCount(user.following), "seguindo", onClick = { onFollowListClick(FollowTab.Following) })
             }
 
             // ---------- Avaliar ----------
@@ -423,8 +424,13 @@ internal fun Avatar(name: String, url: String?, modifier: Modifier = Modifier) {
 
 // ---------- Blocos ----------
 @Composable
-private fun Stat(value: String, label: String, width: Dp = 84.dp) {
-    Column(Modifier.width(width)) {
+private fun Stat(value: String, label: String, width: Dp = 84.dp, onClick: (() -> Unit)? = null) {
+    Column(
+        Modifier
+            .width(width)
+            .clip(RoundedCornerShape(8.dp))
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+    ) {
         Text(
             text = value,
             style = TextStyle(fontFamily = Fraunces, fontWeight = FontWeight.Bold, fontSize = 15.sp),

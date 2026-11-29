@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.umix.data.Album
 import com.example.umix.data.PostComment
+import com.example.umix.data.FeedPost
 import com.example.umix.data.Posts
 import com.example.umix.data.ProfileReview
 import com.example.umix.data.UserProfile
@@ -71,7 +72,15 @@ fun ReviewDetailScreen(
         it.authorUsername.equals(authorUsername, ignoreCase = true) &&
             it.album.title.equals(review.title, ignoreCase = true)
     }?.id
-    val livePost = linkedPostId?.let { id -> allPosts.firstOrNull { it.id == id } }
+    // Review antiga que já saiu dos 80 posts mais recentes: busca o post direto pelo id
+    var fetchedPost by remember(linkedPostId) { mutableStateOf<FeedPost?>(null) }
+    val inList = linkedPostId?.let { id -> allPosts.firstOrNull { it.id == id } }
+    LaunchedEffect(linkedPostId, inList == null) {
+        if (linkedPostId != null && inList == null) {
+            Posts.repository.getPost(linkedPostId).onSuccess { fetchedPost = it }
+        }
+    }
+    val livePost = inList ?: fetchedPost
     val liked = livePost?.let { currentUser.uid in it.likedBy } ?: false
 
     var comments by remember(linkedPostId) { mutableStateOf<List<PostComment>>(emptyList()) }
@@ -173,8 +182,16 @@ fun ReviewDetailScreen(
                             modifier = Modifier
                                 .clip(CircleShape)
                                 .clickable {
+                                    // Post fora da lista: atualiza a cópia local na hora
+                                    if (inList == null) {
+                                        fetchedPost = livePost.toggledLike(currentUser.uid)
+                                    }
                                     scope.launch {
                                         Posts.repository.toggleLike(livePost.id, currentUser)
+                                            .onFailure {
+                                                if (inList == null) fetchedPost = livePost
+                                                Toast.makeText(context, it.message ?: "Erro ao curtir", Toast.LENGTH_SHORT).show()
+                                            }
                                     }
                                 }
                                 .padding(horizontal = 6.dp, vertical = 2.dp),
@@ -182,7 +199,7 @@ fun ReviewDetailScreen(
                         ) {
                             Icon(
                                 imageVector = if (liked) Icons.Rounded.Favorite else Icons.Outlined.FavoriteBorder,
-                                contentDescription = "Curtir",
+                                contentDescription = if (liked) "Descurtir" else "Curtir",
                                 tint = if (liked) UmixRed else UmixWhite,
                                 modifier = Modifier.size(16.dp)
                             )
@@ -317,4 +334,10 @@ fun ReviewDetailScreen(
             }
         }
     }
+}
+
+/** Cópia do post com a curtida de `uid` invertida (usada para resposta instantânea na tela). */
+internal fun FeedPost.toggledLike(uid: String): FeedPost {
+    val newLikedBy = if (uid in likedBy) likedBy - uid else (likedBy + uid).distinct()
+    return copy(likedBy = newLikedBy, likesCount = newLikedBy.size)
 }
