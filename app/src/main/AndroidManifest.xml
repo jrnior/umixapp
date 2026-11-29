@@ -26,6 +26,20 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-    </application>
+        <activity
+        android:name=".ForgotPasswordResultActivity"
+        android:exported="true"
+        android:theme="@style/Theme.Umix">
+        <intent-filter android:autoVerify="true">
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.DEFAULT" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data
+                android:scheme="https"
+                android:host="umix-45b23.firebaseapp.com"
+                android:pathPrefix="/__/auth/action" />
+        </intent-filter>
+    </activity>
+</application>
 
 </manifest>
