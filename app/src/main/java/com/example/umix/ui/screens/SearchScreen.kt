@@ -44,6 +44,11 @@ import androidx.compose.ui.unit.sp
 import com.example.umix.data.Album
 import com.example.umix.data.AlbumRepository
 import com.example.umix.data.Communities
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import com.example.umix.data.Posts
+import com.example.umix.data.FeedPost
 import com.example.umix.data.ProfileCommunity
 import com.example.umix.data.Song
 import com.example.umix.ui.components.CommunityAvatar
@@ -68,10 +73,6 @@ class SearchUiState {
     var loading by mutableStateOf(false)
     var error by mutableStateOf(false)
     var lastQuery by mutableStateOf("")
-
-    // Álbuns reais do "Top comentados" (mesma ordem de topComments)
-    var topAlbums by mutableStateOf<List<Album?>>(emptyList())
-    var topLoaded by mutableStateOf(false)
 }
 
 
@@ -99,14 +100,18 @@ private val genres = listOf(
 
 private const val GenrePreviewCount = 8
 
-/** `query` acha o álbum real no iTunes; título/artista/cores são o fallback offline. */
-private data class TopComment(val rank: Int, val query: String, val title: String, val artist: String, val count: String, val colors: List<Color>)
+/** Álbum do "Top comentados": soma dos comentários de todas as reviews dele no Feed. */
+private data class TopCommented(val album: Album, val comments: Int)
 
-private val topComments = listOf(
-    TopComment(1, "Anitta Okê", "Okê", "Anitta", "412", listOf(Color(0xFFE6D5C3), Color(0xFFB5503F))),
-    TopComment(2, "Pedro Sampaio Sequência", "Sequência Cunt", "Pedro Sampaio", "301", listOf(Color(0xFFE63E9B), Color(0xFF2A2F6B))),
-    TopComment(3, "Frozen Soundtrack", "Let it Go", "Frozen", "276", listOf(Color(0xFF2B6FA8), Color(0xFF0B1B3A))),
-)
+private const val TopCommentedCount = 5
+
+/** Agrupa os posts do Feed por álbum e ordena pelo total de comentários (só álbuns com ao menos 1). */
+private fun topCommented(posts: List<FeedPost>): List<TopCommented> =
+    posts.groupBy { it.album.id }
+        .map { (_, list) -> TopCommented(list.first().album, list.sumOf { it.commentsCount }) }
+        .filter { it.comments > 0 }
+        .sortedByDescending { it.comments }
+        .take(TopCommentedCount)
 
 @Composable
 fun SearchScreen(
@@ -118,21 +123,10 @@ fun SearchScreen(
     // Só comunidades criadas por usuários do app
     val communities by Communities.repository.communities.collectAsState()
     fun matches(vararg fields: String) = query.isEmpty() || fields.any { it.contains(query, ignoreCase = true) }
-    fun realTop(index: Int): Album? = state.topAlbums.getOrNull(index)
-    fun topMatches(index: Int): Boolean {
-        val item = topComments[index]
-        val real = realTop(index)
-        return matches(item.title, item.artist, real?.title.orEmpty(), real?.artist.orEmpty())
-    }
-    val noTop = topComments.indices.none { topMatches(it) }
-
-    // Capas e dados reais do "Top comentados" (uma vez por sessão; tenta de novo se tudo falhar)
-    LaunchedEffect(Unit) {
-        if (state.topLoaded) return@LaunchedEffect
-        val results = AlbumRepository().firstMatches(topComments.map { it.query })
-        state.topAlbums = results
-        state.topLoaded = results.any { it != null }
-    }
+    // "Top comentados" a partir das reviews reais do Feed (atualiza sozinho)
+    val feedPosts by Posts.repository.posts.collectAsState()
+    val top = remember(feedPosts) { topCommented(feedPosts) }
+    val visibleTop = top.filter { matches(it.album.title, it.album.artist) }
 
     // Busca no iTunes: espera 400 ms parado de digitar (o LaunchedEffect cancela a busca anterior)
     val repository = remember { AlbumRepository() }
@@ -277,23 +271,20 @@ fun SearchScreen(
         } else {
             SearchSectionTitle("Top comentados")
             Spacer(Modifier.height(8.dp))
-            topComments.forEachIndexed { index, item ->
-                val real = realTop(index)
-                AnimatedVisibility(
-                    visible = topMatches(index),
-                    enter = fadeIn() + expandVertically(),
-                    exit = fadeOut() + shrinkVertically()
-                ) {
-                    TopCommentRow(item, real, onClick = { real?.let(onAlbumClick) })
+            top.forEachIndexed { index, item ->
+                key(item.album.id) {
+                    AnimatedVisibility(
+                        visible = item in visibleTop,
+                        enter = fadeIn() + expandVertically(),
+                        exit = fadeOut() + shrinkVertically()
+                    ) {
+                        TopCommentRow(rank = index + 1, item = item, onClick = { onAlbumClick(item.album) })
+                    }
                 }
             }
-            AnimatedVisibility(visible = noTop, enter = fadeIn(), exit = fadeOut()) {
-                Text(
-                    text = "Nenhum resultado para “${state.query.trim()}”",
-                    style = TextStyle(fontFamily = Montserrat, fontWeight = FontWeight.Normal, fontSize = 12.sp),
-                    color = UmixTextSoft,
-                    modifier = Modifier.padding(vertical = 8.dp)
-                )
+            when {
+                top.isEmpty() -> SearchStatusText("Nenhum álbum comentado ainda. Comente uma review no Feed!")
+                visibleTop.isEmpty() -> SearchStatusText("Nenhum resultado para “${state.query.trim()}”")
             }
         }
     }
@@ -416,45 +407,60 @@ private fun CommunityItem(community: ProfileCommunity, modifier: Modifier = Modi
 }
 
 @Composable
-private fun TopCommentRow(item: TopComment, real: Album?, onClick: () -> Unit) {
+private fun TopCommentRow(rank: Int, item: TopCommented, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(enabled = real != null, onClick = onClick)
+            .clickable(onClick = onClick)
             .padding(vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
-            text = item.rank.toString(),
+            text = rank.toString(),
             style = TextStyle(fontFamily = Fraunces, fontWeight = FontWeight.Bold, fontSize = 15.sp),
             color = UmixAccentBlue,
             modifier = Modifier.width(24.dp)
         )
         AlbumArt(
-            colors = item.colors,
+            colors = listOf(UmixCardYellow, UmixYellowBright),
             modifier = Modifier.size(40.dp),
             shape = RoundedCornerShape(8.dp),
             iconSize = 18.dp,
-            imageUrl = real?.coverUrl
+            imageUrl = item.album.coverUrl
         )
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(
-                text = real?.title ?: item.title,
+                text = item.album.title,
                 style = TextStyle(fontFamily = Montserrat, fontWeight = FontWeight.Bold, fontSize = 13.sp),
                 color = UmixTextDark,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             Text(
-                text = real?.artist ?: item.artist,
+                text = item.album.artist,
                 style = TextStyle(fontFamily = Montserrat, fontWeight = FontWeight.Normal, fontSize = 10.sp),
                 color = UmixTextSoft,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
         }
-        Text(text = item.count, style = UmixText.Mono10, color = UmixAccentBlue)
+        // Ícone + número: deixa claro que é a contagem de comentários
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                Icons.Outlined.ChatBubbleOutline,
+                contentDescription = null,
+                tint = UmixAccentBlue,
+                modifier = Modifier.size(12.dp)
+            )
+            Spacer(Modifier.width(4.dp))
+            Text(
+                text = item.comments.toString(),
+                style = UmixText.Mono10,
+                color = UmixAccentBlue,
+                modifier = Modifier.semantics { contentDescription = "${item.comments} comentários" }
+            )
+        }
     }
 }
 

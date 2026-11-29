@@ -18,6 +18,9 @@ interface PostRepository {
     suspend fun refresh()
     suspend fun publishReview(user: UserProfile, album: Album, stars: Int, text: String): Result<FeedPost>
     suspend fun toggleLike(postId: String, currentUser: UserProfile): Result<Unit>
+
+    /** Um post pelo id (para reviews antigas que já saíram da lista dos 80 mais recentes). */
+    suspend fun getPost(postId: String): Result<FeedPost?>
     suspend fun getComments(postId: String): Result<List<PostComment>>
     suspend fun addComment(postId: String, user: UserProfile, text: String): Result<PostComment>
     suspend fun deletePost(postId: String): Result<Unit>
@@ -103,34 +106,61 @@ object FirebasePostRepository : PostRepository {
     }
 
     override suspend fun toggleLike(postId: String, currentUser: UserProfile): Result<Unit> {
+        // 1. Resposta instantânea: troca o coração na tela antes de falar com o servidor
+        flipLocally(postId, currentUser.uid)
         return try {
+            // 2. Transação: lê e grava juntos, então toques rápidos ou de várias pessoas
+            //    ao mesmo tempo não bagunçam a contagem (usa só likedBy/likesCount, já permitidos nas regras)
             val ref = db.collection("posts").document(postId)
-            val snap = ref.get().awaitResult()
-            if (!snap.exists()) return Result.failure(AccountException("Post não encontrado"))
-            val likedBy = (snap.get("likedBy") as? List<*>)?.filterIsInstance<String>().orEmpty()
-            val already = currentUser.uid in likedBy
-            val updatedLikes = if (already) likedBy - currentUser.uid else (likedBy + currentUser.uid).distinct()
-            ref.update(
-                mapOf(
-                    "likedBy" to updatedLikes,
-                    "likesCount" to updatedLikes.size
+            val outcome = db.runTransaction { tx ->
+                val snap = tx.get(ref)
+                if (!snap.exists()) throw AccountException("Post não encontrado")
+                val likedBy = (snap.get("likedBy") as? List<*>)?.filterIsInstance<String>().orEmpty()
+                val already = currentUser.uid in likedBy
+                val updated = if (already) likedBy - currentUser.uid else (likedBy + currentUser.uid).distinct()
+                tx.update(ref, mapOf("likedBy" to updated, "likesCount" to updated.size))
+                LikeOutcome(
+                    liked = !already,
+                    authorUid = snap.getString("authorUid").orEmpty(),
+                    albumTitle = (snap.get("album") as? Map<*, *>)?.get("title") as? String ?: "sua avaliação"
                 )
-            ).awaitResult()
+            }.awaitResult()
 
-            val authorUid = snap.getString("authorUid").orEmpty()
-            if (!already && authorUid.isNotBlank() && authorUid != currentUser.uid) {
-                val albumTitle = (snap.get("album") as? Map<*, *>)?.get("title") as? String ?: "sua avaliação"
+            if (outcome.liked && outcome.authorUid.isNotBlank() && outcome.authorUid != currentUser.uid) {
                 Notifications.repository.push(
-                    targetUid = authorUid,
+                    targetUid = outcome.authorUid,
                     title = "Nova curtida",
-                    body = "@${currentUser.username} curtiu sua avaliação de $albumTitle",
+                    body = "@${currentUser.username} curtiu sua avaliação de ${outcome.albumTitle}",
                     type = "like"
                 )
             }
             Result.success(Unit)
         } catch (e: Exception) {
-            Result.failure(e)
+            // Deu errado: desfaz a troca feita na tela
+            flipLocally(postId, currentUser.uid)
+            Result.failure(AccountException("Não foi possível curtir agora. Verifique sua conexão."))
         }
+    }
+
+    private class LikeOutcome(val liked: Boolean, val authorUid: String, val albumTitle: String)
+
+    private fun flipLocally(postId: String, uid: String) {
+        state.update { list ->
+            list.map { post ->
+                if (post.id != postId) post else {
+                    val already = uid in post.likedBy
+                    val newLikedBy = if (already) post.likedBy - uid else (post.likedBy + uid).distinct()
+                    post.copy(likedBy = newLikedBy, likesCount = newLikedBy.size)
+                }
+            }
+        }
+    }
+
+    override suspend fun getPost(postId: String): Result<FeedPost?> = try {
+        val snap = db.collection("posts").document(postId).get().awaitResult()
+        Result.success(if (snap.exists()) snap.toFeedPost() else null)
+    } catch (e: Exception) {
+        Result.failure(e)
     }
 
     override suspend fun getComments(postId: String): Result<List<PostComment>> = try {
@@ -331,6 +361,9 @@ object SessionPostRepository : PostRepository {
         state.update { list -> listOf(post) + list.filterNot { it.id == id } }
         return Result.success(post)
     }
+
+    override suspend fun getPost(postId: String): Result<FeedPost?> =
+        Result.success(state.value.firstOrNull { it.id == postId })
 
     override suspend fun toggleLike(postId: String, currentUser: UserProfile): Result<Unit> {
         state.update { list ->

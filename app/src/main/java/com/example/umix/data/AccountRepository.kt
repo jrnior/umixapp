@@ -5,6 +5,7 @@ import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
 import com.google.firebase.auth.FirebaseAuthInvalidUserException
 import com.google.firebase.auth.FirebaseAuthUserCollisionException
 import com.google.firebase.firestore.DocumentSnapshot
+import com.google.firebase.firestore.FieldPath
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.SetOptions
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -39,6 +40,12 @@ interface AccountRepository {
 
     /** Segue ou deixa de seguir outro usuário. Retorna o perfil atualizado do usuário logado. */
     suspend fun toggleFollow(currentUser: UserProfile, targetUid: String): Result<UserProfile>
+
+    /** Quem segue `uid` (perfis públicos que têm esse uid em followingUids). */
+    suspend fun listFollowers(uid: String): Result<List<UserProfile>>
+
+    /** Perfis públicos dos uids informados (a lista "seguindo" de alguém). */
+    suspend fun listProfiles(uids: List<String>): Result<List<UserProfile>>
 
     /** Lista todos os usuários (usado pela tela de ADM). */
     suspend fun listAllUsers(): Result<List<UserProfile>>
@@ -275,6 +282,40 @@ object FirebaseAccountRepository : AccountRepository {
         Result.failure(e)
     }
 
+    override suspend fun listFollowers(uid: String): Result<List<UserProfile>> = try {
+        // Consulta de um campo só (array-contains): o Firestore já indexa sozinho
+        val snap = db.collection("users_public")
+            .whereArrayContains("followingUids", uid)
+            .limit(300)
+            .get()
+            .awaitResult()
+        Result.success(
+            snap.documents.map { it.toUserProfile() }
+                .filterNot { it.isBanned }
+                .sortedBy { it.name.lowercase() }
+        )
+    } catch (e: Exception) {
+        Result.failure(e)
+    }
+
+    override suspend fun listProfiles(uids: List<String>): Result<List<UserProfile>> = try {
+        val clean = uids.filter { it.isNotBlank() }.distinct()
+        // O filtro "in" aceita no máximo 30 valores por consulta
+        val found = clean.chunked(30).flatMap { chunk ->
+            db.collection("users_public")
+                .whereIn(FieldPath.documentId(), chunk)
+                .get()
+                .awaitResult()
+                .documents
+                .map { it.toUserProfile() }
+        }
+        val byUid = found.associateBy { it.uid }
+        // Mantém a ordem em que a pessoa seguiu (mais recente por último na lista salva)
+        Result.success(clean.reversed().mapNotNull { byUid[it] }.filterNot { it.isBanned })
+    } catch (e: Exception) {
+        Result.failure(e)
+    }
+
     override suspend fun toggleFollow(currentUser: UserProfile, targetUid: String): Result<UserProfile> {
         if (targetUid.isBlank() || targetUid == currentUser.uid) {
             return Result.success(currentUser)
@@ -442,6 +483,18 @@ object SessionAccountRepository : AccountRepository {
             it.profile.uid == clean || it.profile.username.equals(clean, ignoreCase = true)
         }?.profile
         return Result.success(found)
+    }
+
+    override suspend fun listFollowers(uid: String): Result<List<UserProfile>> =
+        Result.success(
+            accounts.values.map { it.profile }
+                .filter { uid in it.followingUids }
+                .sortedBy { it.name.lowercase() }
+        )
+
+    override suspend fun listProfiles(uids: List<String>): Result<List<UserProfile>> {
+        val byUid = accounts.values.map { it.profile }.associateBy { it.uid }
+        return Result.success(uids.distinct().reversed().mapNotNull { byUid[it] })
     }
 
     override suspend fun toggleFollow(currentUser: UserProfile, targetUid: String): Result<UserProfile> {

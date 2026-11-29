@@ -39,6 +39,13 @@ import androidx.compose.ui.unit.sp
 import com.example.umix.data.Album
 import com.example.umix.data.AlbumRepository
 import com.example.umix.data.Communities
+import com.example.umix.data.UserProfile
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.rounded.Favorite
+import com.example.umix.data.Notifications
+import com.example.umix.data.CommunityTopic
 import com.example.umix.data.FeedPost
 import com.example.umix.data.Posts
 import com.example.umix.data.ProfileCommunity
@@ -49,7 +56,6 @@ import com.example.umix.ui.theme.*
 
 // ---------- Destaques editoriais da semana (carregados via iTunes API) ----------
 private data class AlbumUi(val query: String, val title: String, val artist: String, val rating: String, val colors: List<Color>)
-private data class TopicUi(val comments: String, val title: String, val author: String)
 
 private val albums = listOf(
     AlbumUi("Anitta Equilibrium", "Equilibrium", "Anitta", "4.6", listOf(Color(0xFFEBDCC8), Color(0xFFC9473A))),
@@ -61,27 +67,48 @@ private val albums = listOf(
 class HomeUiState {
     var featured by mutableStateOf<List<Album?>>(List(albums.size) { null })
     var loaded by mutableStateOf(false)
+
+    // "Tópicos do momento": os mais recentes escritos por usuários nas comunidades
+    var topics by mutableStateOf<List<CommunityTopic>>(emptyList())
+    var topicsLoading by mutableStateOf(true)
 }
-private val topics = listOf(
-    TopicUi("132 comentários", "O novo álbum do Cortis é o melhor do ano?", "iniciado por @açaidoJames"),
-    TopicUi("88 comentários", "BTS deixou de ser hit depois que foram cancelados?", "iniciado por @gatinhadoJK"),
-)
 
 @Composable
 fun HomeScreen(
     state: HomeUiState,
+    currentUser: UserProfile? = null,
     onPremiumClick: () -> Unit,
     onAlbumClick: (Album) -> Unit,
     onNotificationsClick: () -> Unit,
     onFeedClick: () -> Unit = {},
     onPostClick: (FeedPost) -> Unit = {},
     onCommunityClick: (ProfileCommunity) -> Unit = {},
+    onTopicClick: (CommunityTopic) -> Unit = {},
     onSearchTabClick: () -> Unit = {}
 ) {
     val communities by Communities.repository.communities.collectAsState()
     val feedPosts by Posts.repository.posts.collectAsState()
+    val notifications by Notifications.repository.notifications.collectAsState()
+    val unread = notifications.count { !it.read }
     val context = LocalContext.current
     val soon: () -> Unit = { Toast.makeText(context, "Em breve", Toast.LENGTH_SHORT).show() }
+    val scope = rememberCoroutineScope()
+
+    fun like(post: FeedPost) {
+        val me = currentUser ?: return
+        scope.launch {
+            Posts.repository.toggleLike(post.id, me).onFailure {
+                Toast.makeText(context, it.message ?: "Erro ao curtir", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    // Recarrega ao abrir a Home e quando a lista de comunidades muda
+    LaunchedEffect(communities.size) {
+        Communities.repository.recentTopics(limit = 6)
+            .onSuccess { state.topics = it }
+        state.topicsLoading = false
+    }
 
     // Busca a capa e os dados reais de cada álbum em destaque (uma vez por sessão do app)
     LaunchedEffect(Unit) {
@@ -99,7 +126,7 @@ fun HomeScreen(
             .verticalScroll(rememberScrollState())
             .padding(bottom = 112.dp) // espaço para a barra de navegação flutuante
     ) {
-        HomeHeader(onPremiumClick = onPremiumClick, onBellClick = onNotificationsClick)
+        HomeHeader(onPremiumClick = onPremiumClick, onBellClick = onNotificationsClick, unread = unread)
 
         Spacer(Modifier.height(10.dp))
         SectionHeader("Na crítica essa semana", onSeeMore = onSearchTabClick)
@@ -140,10 +167,13 @@ fun HomeScreen(
                 topReviews.forEach { post ->
                     ReviewCard(
                         post = post,
+                        liked = currentUser != null && currentUser.uid in post.likedBy,
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight(),
-                        onClick = { onPostClick(post) }
+                        onClick = { onPostClick(post) },
+                        // Sem usuário logado não há coração clicável
+                        onLikeClick = ({ like(post) }).takeIf { currentUser != null }
                     )
                 }
                 if (topReviews.size == 1) Spacer(Modifier.weight(1f))
@@ -151,19 +181,35 @@ fun HomeScreen(
         }
 
         Spacer(Modifier.height(22.dp))
-        SectionHeader("Tópicos do momento", onSeeMore = {
-            communities.firstOrNull()?.let(onCommunityClick) ?: onFeedClick()
-        })
+        SectionHeader("Tópicos do momento", onSeeMore = onSearchTabClick)
         Spacer(Modifier.height(10.dp))
-        Row(
-            modifier = Modifier
-                .padding(horizontal = 20.dp)
-                .height(IntrinsicSize.Min),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            topics.forEach { TopicCard(it, Modifier.weight(1f).fillMaxHeight(), onClick = {
-                communities.firstOrNull()?.let(onCommunityClick) ?: soon()
-            }) }
+        when {
+            state.topics.isNotEmpty() -> LazyRow(
+                contentPadding = PaddingValues(horizontal = 20.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                items(state.topics, key = { "${it.communityId}/${it.id}" }) { topic ->
+                    TopicCard(
+                        topic = topic,
+                        communityName = communities.firstOrNull { it.id == topic.communityId }?.name,
+                        modifier = Modifier
+                            .width(172.dp)
+                            .height(140.dp),
+                        onClick = { onTopicClick(topic) }
+                    )
+                }
+            }
+            state.topicsLoading -> Text(
+                text = "Carregando tópicos…",
+                style = UmixText.Mono10,
+                modifier = Modifier.padding(horizontal = 20.dp)
+            )
+            else -> Text(
+                text = "Nenhum tópico ainda. Entre numa comunidade e comece a conversa!",
+                style = TextStyle(fontFamily = Montserrat, fontWeight = FontWeight.Normal, fontSize = 12.sp),
+                color = UmixTextSoft,
+                modifier = Modifier.padding(horizontal = 20.dp)
+            )
         }
 
         Spacer(Modifier.height(22.dp))
@@ -195,7 +241,7 @@ fun HomeScreen(
 
 // ---------- Cabeçalho ----------
 @Composable
-private fun HomeHeader(onPremiumClick: () -> Unit, onBellClick: () -> Unit) {
+private fun HomeHeader(onPremiumClick: () -> Unit, onBellClick: () -> Unit, unread: Int = 0) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -222,21 +268,41 @@ private fun HomeHeader(onPremiumClick: () -> Unit, onBellClick: () -> Unit) {
             )
         }
         Spacer(Modifier.width(10.dp))
-        Box(
-            modifier = Modifier
-                .size(38.dp)
-                .clip(CircleShape)
-                .background(UmixCardYellow)
-                .clickable(onClick = onBellClick)
-        ) {
-            Icon(
-                imageVector = Icons.Outlined.Notifications,
-                contentDescription = "Notificações",
-                tint = UmixTextDark,
+        // Sem clip no Box de fora: o contador fica um pouco para fora do círculo
+        Box(Modifier.size(38.dp)) {
+            Box(
                 modifier = Modifier
-                    .align(Alignment.Center)
-                    .size(19.dp)
-            )
+                    .fillMaxSize()
+                    .clip(CircleShape)
+                    .background(UmixCardYellow)
+                    .clickable(onClick = onBellClick),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Notifications,
+                    contentDescription = if (unread > 0) "Notificações, $unread novas" else "Notificações",
+                    tint = UmixTextDark,
+                    modifier = Modifier.size(19.dp)
+                )
+            }
+            // Contador de não lidas
+            if (unread > 0) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .offset(x = 3.dp, y = (-3).dp)
+                        .defaultMinSize(minWidth = 17.dp, minHeight = 17.dp)
+                        .background(UmixNavy, CircleShape)
+                        .padding(horizontal = 4.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = if (unread > 9) "9+" else unread.toString(),
+                        style = TextStyle(fontFamily = Mono, fontWeight = FontWeight.Bold, fontSize = 9.sp),
+                        color = UmixYellowBright
+                    )
+                }
+            }
         }
     }
 }
@@ -306,7 +372,13 @@ private fun AlbumCard(album: AlbumUi, real: Album?, modifier: Modifier = Modifie
 }
 
 @Composable
-private fun ReviewCard(post: FeedPost, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun ReviewCard(
+    post: FeedPost,
+    liked: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+    onLikeClick: (() -> Unit)?
+) {
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(16.dp))
@@ -355,11 +427,30 @@ private fun ReviewCard(post: FeedPost, modifier: Modifier = Modifier, onClick: (
             maxLines = 3,
             overflow = TextOverflow.Ellipsis
         )
+        // Curtir direto do card (o toque no coração não abre a review)
+        Spacer(Modifier.weight(1f))
+        Spacer(Modifier.height(6.dp))
+        Row(
+            modifier = Modifier
+                .clip(CircleShape)
+                .then(if (onLikeClick != null) Modifier.clickable(onClick = onLikeClick) else Modifier)
+                .padding(horizontal = 4.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = if (liked) Icons.Rounded.Favorite else Icons.Outlined.FavoriteBorder,
+                contentDescription = if (liked) "Descurtir" else "Curtir",
+                tint = if (liked) UmixRed else UmixTextSoft,
+                modifier = Modifier.size(15.dp)
+            )
+            Spacer(Modifier.width(4.dp))
+            Text("${post.likesCount}", style = UmixText.Mono10, color = UmixTextDark)
+        }
     }
 }
 
 @Composable
-private fun TopicCard(topic: TopicUi, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun TopicCard(topic: CommunityTopic, communityName: String?, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(16.dp))
@@ -378,21 +469,27 @@ private fun TopicCard(topic: TopicUi, modifier: Modifier = Modifier, onClick: ()
                 )
                 Spacer(Modifier.width(4.dp))
                 Text(
-                    text = topic.comments,
+                    text = communityName ?: "comunidade",
                     style = TextStyle(fontFamily = Mono, fontSize = 10.sp),
-                    color = UmixYellow
+                    color = UmixYellow,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
             Spacer(Modifier.height(10.dp))
             Text(
                 text = topic.title,
                 style = TextStyle(fontFamily = Fraunces, fontWeight = FontWeight.Bold, fontSize = 14.sp, lineHeight = 18.sp),
-                color = UmixWhite
+                color = UmixWhite,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis
             )
         }
         Spacer(Modifier.height(10.dp))
         Text(
-            text = topic.author,
+            text = "iniciado por @${topic.authorUsername}",
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             style = TextStyle(fontFamily = Montserrat, fontWeight = FontWeight.Normal, fontSize = 9.sp),
             color = Color(0xFFB3B9D6)
         )

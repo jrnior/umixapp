@@ -1,6 +1,9 @@
 package com.example.umix.data
 
 import com.google.firebase.firestore.Query
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -17,6 +20,9 @@ interface CommunityRepository {
     suspend fun create(community: ProfileCommunity): Result<ProfileCommunity>
     suspend fun toggleMembership(communityId: String, user: UserProfile): Result<ProfileCommunity>
     suspend fun getTopics(communityId: String): Result<List<CommunityTopic>>
+
+    /** Tópicos mais recentes de todas as comunidades (para "Tópicos do momento" na Home). */
+    suspend fun recentTopics(limit: Int = 6): Result<List<CommunityTopic>>
     suspend fun createTopic(communityId: String, user: UserProfile, title: String, body: String): Result<CommunityTopic>
     suspend fun toggleHighlight(communityId: String): Result<Unit>
     suspend fun deleteCommunity(communityId: String): Result<Unit>
@@ -118,13 +124,36 @@ object FirebaseCommunityRepository : CommunityRepository {
     }
 
     override suspend fun getTopics(communityId: String): Result<List<CommunityTopic>> = try {
-        val snap = db.collection("communities")
+        Result.success(fetchTopics(communityId, limit = null))
+    } catch (e: Exception) {
+        Result.failure(e)
+    }
+
+    /**
+     * Lê os tópicos das comunidades mais recentes, uma por uma, e junta tudo.
+     * Não usa consulta "collection group" de propósito: ela exigiria uma regra nova no Firestore.
+     */
+    override suspend fun recentTopics(limit: Int): Result<List<CommunityTopic>> = try {
+        if (state.value.isEmpty()) refresh()
+        val comms = state.value.take(15)
+        val lists = coroutineScope {
+            comms.map { c ->
+                async { runCatching { fetchTopics(c.id, limit = 3L) }.getOrDefault(emptyList()) }
+            }.awaitAll()
+        }
+        Result.success(lists.flatten().sortedByDescending { it.createdAt }.take(limit))
+    } catch (e: Exception) {
+        Result.failure(e)
+    }
+
+    private suspend fun fetchTopics(communityId: String, limit: Long?): List<CommunityTopic> {
+        var query = db.collection("communities")
             .document(communityId)
             .collection("topics")
             .orderBy("createdAt", Query.Direction.DESCENDING)
-            .get()
-            .awaitResult()
-        val list = snap.documents.map { doc ->
+        if (limit != null) query = query.limit(limit)
+        val snap = query.get().awaitResult()
+        return snap.documents.map { doc ->
             CommunityTopic(
                 id = doc.id,
                 communityId = communityId,
@@ -137,9 +166,6 @@ object FirebaseCommunityRepository : CommunityRepository {
                 createdAt = doc.getLong("createdAt") ?: 0L
             )
         }
-        Result.success(list)
-    } catch (e: Exception) {
-        Result.failure(e)
     }
 
     override suspend fun createTopic(communityId: String, user: UserProfile, title: String, body: String): Result<CommunityTopic> = try {
@@ -247,6 +273,9 @@ object SessionCommunityRepository : CommunityRepository {
 
     override suspend fun getTopics(communityId: String): Result<List<CommunityTopic>> =
         Result.success(topicsMap[communityId].orEmpty().sortedByDescending { it.createdAt })
+
+    override suspend fun recentTopics(limit: Int): Result<List<CommunityTopic>> =
+        Result.success(topicsMap.values.flatten().sortedByDescending { it.createdAt }.take(limit))
 
     override suspend fun createTopic(communityId: String, user: UserProfile, title: String, body: String): Result<CommunityTopic> {
         val topic = CommunityTopic(

@@ -165,6 +165,14 @@ fun NotificationsDrawer(
                                     style = TextStyle(fontFamily = Montserrat, fontSize = 11.sp, lineHeight = 15.sp),
                                     color = UmixTextSoft
                                 )
+                                if (n.createdAt > 0L) {
+                                    Spacer(Modifier.height(4.dp))
+                                    Text(
+                                        text = relativeTime(n.createdAt),
+                                        style = TextStyle(fontFamily = Mono, fontSize = 9.sp),
+                                        color = UmixAccentBlue
+                                    )
+                                }
                             }
                         }
                     }

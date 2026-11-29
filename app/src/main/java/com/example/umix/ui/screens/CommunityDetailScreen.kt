@@ -35,6 +35,8 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.example.umix.data.Communities
 import com.example.umix.data.CommunityTopic
+import com.example.umix.data.Notifications
+import com.example.umix.data.notifyNewTopic
 import com.example.umix.data.ProfileCommunity
 import com.example.umix.data.UserProfile
 import com.example.umix.ui.theme.*
@@ -49,7 +51,8 @@ fun CommunityDetailScreen(
     currentUser: UserProfile,
     onClose: () -> Unit,
     onCommunityUpdated: (ProfileCommunity, Boolean) -> Unit,
-    onAuthorClick: (String) -> Unit
+    onAuthorClick: (String) -> Unit,
+    onTopicClick: (CommunityTopic) -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -318,6 +321,10 @@ fun CommunityDetailScreen(
                                     Communities.repository.createTopic(current.id, currentUser, topicTitle, topicBody)
                                         .onSuccess { created ->
                                             topics = listOf(created) + topics
+                                            // Avisa os outros membros (lista de membros mais atual possível)
+                                            val fresh = Communities.repository.communities.value
+                                                .firstOrNull { it.id == current.id } ?: current
+                                            Notifications.repository.notifyNewTopic(fresh, created)
                                             topicTitle = ""
                                             topicBody = ""
                                             showNewTopic = false
@@ -353,6 +360,7 @@ fun CommunityDetailScreen(
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(18.dp))
                                 .background(UmixNavy)
+                                .clickable { onTopicClick(topic) }
                                 .padding(16.dp)
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -362,7 +370,9 @@ fun CommunityDetailScreen(
                                     text = "@${topic.authorUsername}",
                                     style = TextStyle(fontFamily = Mono, fontSize = 10.sp),
                                     color = UmixYellowBright,
-                                    modifier = Modifier.clickable { onAuthorClick(topic.authorUsername) }
+                                    modifier = Modifier.clickable {
+                                        onAuthorClick(topic.authorUid.ifBlank { topic.authorUsername })
+                                    }
                                 )
                             }
                             Spacer(Modifier.height(6.dp))
@@ -379,12 +389,6 @@ fun CommunityDetailScreen(
                                     color = Color(0xFFD0D5EE)
                                 )
                             }
-                            HorizontalDivider(Modifier.padding(vertical = 8.dp), color = UmixWhite.copy(alpha = 0.12f))
-                            Text(
-                                text = "${topic.commentsCount} comentários",
-                                style = TextStyle(fontFamily = Mono, fontSize = 10.sp),
-                                color = Color(0xFFB3B9D6)
-                            )
                         }
                     }
                 }

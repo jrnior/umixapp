@@ -51,7 +51,8 @@ fun PublicProfileScreen(
     onClose: () -> Unit,
     onCurrentUserUpdated: (UserProfile) -> Unit,
     onReviewClick: (ProfileReview, Album?, UserProfile) -> Unit,
-    onCommunityClick: (ProfileCommunity) -> Unit
+    onCommunityClick: (ProfileCommunity) -> Unit,
+    onFollowListClick: (UserProfile, FollowTab) -> Unit = { _, _ -> }
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -150,8 +151,8 @@ fun PublicProfileScreen(
                 Spacer(Modifier.height(14.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(26.dp)) {
                     PublicStat(formatCount(loaded.postCount), "posts")
-                    PublicStat(formatCount(loaded.followers), "seguidores")
-                    PublicStat(formatCount(loaded.following), "seguindo")
+                    PublicStat(formatCount(loaded.followers), "seguidores") { onFollowListClick(loaded, FollowTab.Followers) }
+                    PublicStat(formatCount(loaded.following), "seguindo") { onFollowListClick(loaded, FollowTab.Following) }
                 }
 
                 if (loaded.uid != currentUser.uid) {
@@ -271,8 +272,12 @@ fun PublicProfileScreen(
 }
 
 @Composable
-private fun PublicStat(value: String, label: String) {
-    Column {
+private fun PublicStat(value: String, label: String, onClick: (() -> Unit)? = null) {
+    Column(
+        Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+    ) {
         Text(value, style = TextStyle(fontFamily = Fraunces, fontWeight = FontWeight.Bold, fontSize = 15.sp), color = UmixTextDark)
         Text(label, style = TextStyle(fontFamily = Montserrat, fontSize = 9.sp), color = UmixTextSoft)
     }
