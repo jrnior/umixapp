@@ -145,6 +145,7 @@ object DefaultPaymentRepository : PaymentRepository {
         val digitsCard = cardNumber.filter { it.isDigit() }
         val cleanCpf = cpf.filter { it.isDigit() }
         val paymentMethodId = guessCardBrand(digitsCard)
+        val effectiveInstallments = if (planName.equals("Anual", ignoreCase = true)) installments.coerceIn(1, 12) else 1
         if (hasMercadoPagoCredentials && publicKey.isNotBlank()) {
             val tokenResponse = mpApi.createCardToken(
                 publicKey = publicKey,
@@ -166,7 +167,7 @@ object DefaultPaymentRepository : PaymentRepository {
                     transactionAmount = amount,
                     description = "uMix Premium - Plano $planName",
                     paymentMethodId = paymentMethodId,
-                    installments = installments,
+                    installments = effectiveInstallments,
                     token = tokenResponse.id,
                     payer = MpPayer(
                         email = user.email,

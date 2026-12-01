@@ -348,22 +348,24 @@ fun PaymentScreen(
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
                     )
 
-                    Text("Parcelamento:", style = UmixText.FieldLabel, modifier = Modifier.padding(start = 10.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(1, 3, 6, 12).forEach { count ->
-                            val selected = installments == count
-                            Box(
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .background(if (selected) UmixNavy else UmixCardYellow)
-                                    .clickable { installments = count }
-                                    .padding(horizontal = 14.dp, vertical = 8.dp)
-                            ) {
-                                Text(
-                                    text = "${count}x",
-                                    style = TextStyle(fontFamily = Montserrat, fontWeight = FontWeight.Bold, fontSize = 12.sp),
-                                    color = if (selected) UmixYellowBright else UmixTextDark
-                                )
+                    if (plan == PremiumPlan.Yearly) {
+                        Text("Parcelamento (até 12x):", style = UmixText.FieldLabel, modifier = Modifier.padding(start = 10.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf(1, 3, 6, 12).forEach { count ->
+                                val selected = installments == count
+                                Box(
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .background(if (selected) UmixNavy else UmixCardYellow)
+                                        .clickable { installments = count }
+                                        .padding(horizontal = 14.dp, vertical = 8.dp)
+                                ) {
+                                    Text(
+                                        text = "${count}x",
+                                        style = TextStyle(fontFamily = Montserrat, fontWeight = FontWeight.Bold, fontSize = 12.sp),
+                                        color = if (selected) UmixYellowBright else UmixTextDark
+                                    )
+                                }
                             }
                         }
                     }
@@ -396,7 +398,7 @@ fun PaymentScreen(
                                     expYear = expYear,
                                     cvv = cvv,
                                     cpf = cpf,
-                                    installments = installments
+                                    installments = if (plan == PremiumPlan.Yearly) installments else 1
                                 ).onSuccess { res ->
                                     currentRecord = res
                                     if (res.status == "approved") {
