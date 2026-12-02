@@ -23,6 +23,7 @@ interface PostRepository {
     suspend fun getPost(postId: String): Result<FeedPost?>
     suspend fun getComments(postId: String): Result<List<PostComment>>
     suspend fun addComment(postId: String, user: UserProfile, text: String): Result<PostComment>
+    suspend fun deleteComment(postId: String, commentId: String): Result<Unit>
     suspend fun deletePost(postId: String): Result<Unit>
 }
 
@@ -231,6 +232,17 @@ object FirebasePostRepository : PostRepository {
         Result.failure(e)
     }
 
+    override suspend fun deleteComment(postId: String, commentId: String): Result<Unit> = try {
+        db.collection("posts").document(postId)
+            .collection("comments").document(commentId)
+            .delete().awaitResult()
+        db.collection("posts").document(postId)
+            .update("commentsCount", FieldValue.increment(-1)).awaitResult()
+        Result.success(Unit)
+    } catch (e: Exception) {
+        Result.failure(e)
+    }
+
     override suspend fun deletePost(postId: String): Result<Unit> = try {
         db.collection("posts").document(postId).delete().awaitResult()
         Result.success(Unit)
@@ -396,6 +408,14 @@ object SessionPostRepository : PostRepository {
             list.map { if (it.id == postId) it.copy(commentsCount = it.commentsCount + 1) else it }
         }
         return Result.success(comment)
+    }
+
+    override suspend fun deleteComment(postId: String, commentId: String): Result<Unit> {
+        commentsMap[postId]?.removeAll { it.id == commentId }
+        state.update { list ->
+            list.map { if (it.id == postId) it.copy(commentsCount = (it.commentsCount - 1).coerceAtLeast(0)) else it }
+        }
+        return Result.success(Unit)
     }
 
     override suspend fun deletePost(postId: String): Result<Unit> {

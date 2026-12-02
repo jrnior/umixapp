@@ -12,8 +12,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.outlined.Send
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.Icon
@@ -86,6 +88,7 @@ fun ReviewDetailScreen(
     var comments by remember(linkedPostId) { mutableStateOf<List<PostComment>>(emptyList()) }
     var commentText by remember { mutableStateOf("") }
     var sendingComment by remember { mutableStateOf(false) }
+    var reportingItem by remember { mutableStateOf<Pair<String, Pair<String, String>>?>(null) }
 
     LaunchedEffect(linkedPostId) {
         if (!linkedPostId.isNullOrBlank()) {
@@ -166,17 +169,28 @@ fun ReviewDetailScreen(
                     .padding(horizontal = 20.dp, vertical = 18.dp)
             ) {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { onAuthorClick(authorUid.ifBlank { authorUsername }) },
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
                         text = "$authorName (@$authorUsername) avaliou",
                         style = TextStyle(fontFamily = Mono, fontWeight = FontWeight.Normal, fontSize = 10.sp),
                         color = UmixYellowBright,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickable { onAuthorClick(authorUid.ifBlank { authorUsername }) }
                     )
+                    Icon(
+                        imageVector = Icons.Outlined.Flag,
+                        contentDescription = "Denunciar Avaliação",
+                        tint = UmixYellowBright.copy(alpha = 0.7f),
+                        modifier = Modifier
+                            .size(16.dp)
+                            .clickable {
+                                reportingItem = "post" to ((linkedPostId ?: review.title) to "Avaliação de @$authorUsername: ${review.title}")
+                            }
+                    )
+                    Spacer(Modifier.width(8.dp))
                     if (livePost != null) {
                         Row(
                             modifier = Modifier
@@ -316,12 +330,48 @@ fun ReviewDetailScreen(
                                 .background(UmixCardYellow)
                                 .padding(10.dp)
                         ) {
-                            Text(
-                                text = "@${c.authorUsername}",
-                                style = TextStyle(fontFamily = Mono, fontWeight = FontWeight.Bold, fontSize = 10.sp),
-                                color = UmixAccentBlue,
-                                modifier = Modifier.clickable { onAuthorClick(c.authorUid.ifBlank { c.authorUsername }) }
-                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "@${c.authorUsername}",
+                                    style = TextStyle(fontFamily = Mono, fontWeight = FontWeight.Bold, fontSize = 10.sp),
+                                    color = UmixAccentBlue,
+                                    modifier = Modifier.clickable { onAuthorClick(c.authorUid.ifBlank { c.authorUsername }) }
+                                )
+
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Flag,
+                                        contentDescription = "Denunciar Comentário",
+                                        tint = UmixTextSoft,
+                                        modifier = Modifier
+                                            .size(14.dp)
+                                            .clickable {
+                                                reportingItem = "comment" to (c.id to "Comentário de @${c.authorUsername}: ${c.text.take(30)}")
+                                            }
+                                    )
+
+                                    if (currentUser.isAdmin || currentUser.uid == c.authorUid) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Delete,
+                                            contentDescription = "Excluir Comentário",
+                                            tint = UmixRed,
+                                            modifier = Modifier
+                                                .size(14.dp)
+                                                .clickable {
+                                                    scope.launch {
+                                                        Posts.repository.deleteComment(linkedPostId, c.id)
+                                                        comments = comments.filterNot { it.id == c.id }
+                                                        Toast.makeText(context, "Comentário excluído", Toast.LENGTH_SHORT).show()
+                                                    }
+                                                }
+                                        )
+                                    }
+                                }
+                            }
                             Spacer(Modifier.height(2.dp))
                             Text(
                                 text = c.text,
@@ -332,6 +382,17 @@ fun ReviewDetailScreen(
                     }
                 }
             }
+        }
+
+        reportingItem?.let { (type, target) ->
+            com.example.umix.ui.components.ReportDialog(
+                type = type,
+                targetId = target.first,
+                targetTitle = target.second,
+                currentUser = currentUser,
+                onDismiss = { reportingItem = null },
+                onReportSubmitted = { reportingItem = null }
+            )
         }
     }
 }

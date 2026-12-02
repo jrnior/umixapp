@@ -12,6 +12,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.Group
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
@@ -59,6 +60,7 @@ fun PublicProfileScreen(
     var target by remember(uidOrUsername) { mutableStateOf<UserProfile?>(null) }
     var loading by remember(uidOrUsername) { mutableStateOf(true) }
     var busyFollow by remember { mutableStateOf(false) }
+    var showReportDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(uidOrUsername) {
         loading = true
@@ -158,36 +160,52 @@ fun PublicProfileScreen(
                 if (loaded.uid != currentUser.uid) {
                     val isFollowing = loaded.uid in currentUser.followingUids
                     Spacer(Modifier.height(14.dp))
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(44.dp)
-                            .clip(CircleShape)
-                            .background(if (isFollowing) UmixCardYellow else UmixNavy)
-                            .clickable(enabled = !busyFollow) {
-                                busyFollow = true
-                                scope.launch {
-                                    Accounts.repository.toggleFollow(currentUser, loaded.uid)
-                                        .onSuccess { updatedMe ->
-                                            onCurrentUserUpdated(updatedMe)
-                                            val nowFollowing = loaded.uid in updatedMe.followingUids
-                                            target = loaded.copy(
-                                                followers = (loaded.followers + if (nowFollowing) 1 else -1).coerceAtLeast(0)
-                                            )
-                                        }
-                                        .onFailure {
-                                            Toast.makeText(context, it.message ?: "Erro ao seguir", Toast.LENGTH_SHORT).show()
-                                        }
-                                    busyFollow = false
-                                }
-                            },
-                        contentAlignment = Alignment.Center
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Text(
-                            text = if (isFollowing) "Seguindo ✓" else "Seguir",
-                            style = TextStyle(fontFamily = Montserrat, fontWeight = FontWeight.Bold, fontSize = 13.sp),
-                            color = if (isFollowing) UmixNavy else UmixYellowBright
-                        )
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(44.dp)
+                                .clip(CircleShape)
+                                .background(if (isFollowing) UmixCardYellow else UmixNavy)
+                                .clickable(enabled = !busyFollow) {
+                                    busyFollow = true
+                                    scope.launch {
+                                        Accounts.repository.toggleFollow(currentUser, loaded.uid)
+                                            .onSuccess { updatedMe ->
+                                                onCurrentUserUpdated(updatedMe)
+                                                val nowFollowing = loaded.uid in updatedMe.followingUids
+                                                target = loaded.copy(
+                                                    followers = (loaded.followers + if (nowFollowing) 1 else -1).coerceAtLeast(0)
+                                                )
+                                            }
+                                            .onFailure {
+                                                Toast.makeText(context, it.message ?: "Erro ao seguir", Toast.LENGTH_SHORT).show()
+                                            }
+                                        busyFollow = false
+                                    }
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = if (isFollowing) "Seguindo ✓" else "Seguir",
+                                style = TextStyle(fontFamily = Montserrat, fontWeight = FontWeight.Bold, fontSize = 13.sp),
+                                color = if (isFollowing) UmixNavy else UmixYellowBright
+                            )
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(CircleShape)
+                                .background(UmixCardYellow)
+                                .clickable { showReportDialog = true },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Outlined.Flag, contentDescription = "Denunciar Perfil", tint = UmixRed, modifier = Modifier.size(18.dp))
+                        }
                     }
                 }
 
@@ -268,6 +286,17 @@ fun PublicProfileScreen(
                 }
             }
         }
+    }
+
+    if (showReportDialog && loaded != null) {
+        com.example.umix.ui.components.ReportDialog(
+            type = "user",
+            targetId = loaded.uid,
+            targetTitle = "${loaded.name} (@${loaded.username})",
+            currentUser = currentUser,
+            onDismiss = { showReportDialog = false },
+            onReportSubmitted = { showReportDialog = false }
+        )
     }
 }
 

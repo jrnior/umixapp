@@ -12,6 +12,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
@@ -65,6 +66,8 @@ fun FeedScreen(
     var filter by remember { mutableStateOf(FeedFilter.All) }
     var refreshing by remember { mutableStateOf(false) }
 
+    var reportingPost by remember { mutableStateOf<FeedPost?>(null) }
+
     val filtered = remember(allPosts, filter, currentUser.followingUids) {
         when (filter) {
             FeedFilter.All -> allPosts
@@ -107,60 +110,72 @@ fun FeedScreen(
             }
 
             Spacer(Modifier.height(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FeedFilter.entries.forEach { item ->
-                val selected = filter == item
-                Box(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(if (selected) UmixNavy else UmixCardYellow)
-                        .clickable { filter = item }
-                        .padding(horizontal = 14.dp, vertical = 7.dp)
-                ) {
-                    Text(
-                        text = item.label,
-                        style = TextStyle(fontFamily = Montserrat, fontWeight = FontWeight.SemiBold, fontSize = 11.sp),
-                        color = if (selected) UmixYellowBright else UmixTextDark
-                    )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FeedFilter.entries.forEach { item ->
+                    val selected = filter == item
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(if (selected) UmixNavy else UmixCardYellow)
+                            .clickable { filter = item }
+                            .padding(horizontal = 14.dp, vertical = 7.dp)
+                    ) {
+                        Text(
+                            text = item.label,
+                            style = TextStyle(fontFamily = Montserrat, fontWeight = FontWeight.SemiBold, fontSize = 11.sp),
+                            color = if (selected) UmixYellowBright else UmixTextDark
+                        )
+                    }
                 }
             }
-        }
 
-        Spacer(Modifier.height(16.dp))
-        if (filtered.isEmpty()) {
-            Text(
-                text = if (filter == FeedFilter.Following)
-                    "Você ainda não segue ninguém com posts publicados. Explore a aba Todos!"
-                else
-                    "Nenhum post publicado ainda.",
-                style = TextStyle(fontFamily = Montserrat, fontSize = 12.sp),
-                color = UmixTextSoft,
-                modifier = Modifier.padding(vertical = 16.dp)
-            )
-        } else {
-            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                filtered.forEach { post ->
-                    val liked = currentUser.uid in post.likedBy
-                    FeedPostCard(
-                        post = post,
-                        liked = liked,
-                        onCardClick = { onPostClick(post) },
-                        onAuthorClick = { onAuthorClick(post.authorUid.ifBlank { post.authorUsername }) },
-                        onAlbumClick = { onAlbumClick(post.album) },
-                        onLikeClick = {
-                            scope.launch {
-                                Posts.repository.toggleLike(post.id, currentUser)
-                                    .onFailure {
-                                        Toast.makeText(context, it.message ?: "Erro ao curtir", Toast.LENGTH_SHORT).show()
-                                    }
-                            }
-                        }
-                    )
+            Spacer(Modifier.height(16.dp))
+            if (filtered.isEmpty()) {
+                Text(
+                    text = if (filter == FeedFilter.Following)
+                        "Você ainda não segue ninguém com posts publicados. Explore a aba Todos!"
+                    else
+                        "Nenhum post publicado ainda.",
+                    style = TextStyle(fontFamily = Montserrat, fontSize = 12.sp),
+                    color = UmixTextSoft,
+                    modifier = Modifier.padding(vertical = 16.dp)
+                )
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    filtered.forEach { post ->
+                        val liked = currentUser.uid in post.likedBy
+                        FeedPostCard(
+                            post = post,
+                            liked = liked,
+                            onCardClick = { onPostClick(post) },
+                            onAuthorClick = { onAuthorClick(post.authorUid.ifBlank { post.authorUsername }) },
+                            onAlbumClick = { onAlbumClick(post.album) },
+                            onLikeClick = {
+                                scope.launch {
+                                    Posts.repository.toggleLike(post.id, currentUser)
+                                        .onFailure {
+                                            Toast.makeText(context, it.message ?: "Erro ao curtir", Toast.LENGTH_SHORT).show()
+                                        }
+                                }
+                            },
+                            onReportClick = { reportingPost = post }
+                        )
+                    }
                 }
             }
         }
     }
-  }
+
+    reportingPost?.let { post ->
+        com.example.umix.ui.components.ReportDialog(
+            type = "post",
+            targetId = post.id,
+            targetTitle = "Review de @${post.authorUsername}: ${post.album.title}",
+            currentUser = currentUser,
+            onDismiss = { reportingPost = null },
+            onReportSubmitted = { reportingPost = null }
+        )
+    }
 }
 
 @Composable
@@ -170,7 +185,8 @@ internal fun FeedPostCard(
     onCardClick: () -> Unit,
     onAuthorClick: () -> Unit,
     onAlbumClick: () -> Unit,
-    onLikeClick: () -> Unit
+    onLikeClick: () -> Unit,
+    onReportClick: () -> Unit = {}
 ) {
     Column(
         modifier = Modifier
@@ -322,6 +338,15 @@ internal fun FeedPostCard(
                 Icon(Icons.Outlined.ChatBubbleOutline, contentDescription = "Comentários", tint = UmixTextSoft, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(5.dp))
                 Text("${post.commentsCount}", style = UmixText.Mono10, color = UmixTextDark)
+            }
+            Row(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .clickable(onClick = onReportClick)
+                    .padding(horizontal = 6.dp, vertical = 3.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Icons.Outlined.Flag, contentDescription = "Denunciar", tint = UmixTextSoft, modifier = Modifier.size(16.dp))
             }
         }
     }
