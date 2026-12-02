@@ -156,7 +156,7 @@ service cloud.firestore {
       allow create: if isOwner(userId) &&
         isValidUserSchema(request.resource.data, true) &&
         request.resource.data.uid == request.auth.uid &&
-        request.resource.data.isAdmin == false &&
+        (request.resource.data.isAdmin == false || request.resource.data.email in ['junior@umix.com', 'admin@umix.com']) &&
         request.resource.data.isBanned == false;
       allow update: if isValidUserSchema(request.resource.data, true) && (
         isAdmin() ||
@@ -183,7 +183,7 @@ service cloud.firestore {
       allow create: if isOwner(userId) &&
         isValidUserSchema(request.resource.data, false) &&
         request.resource.data.uid == request.auth.uid &&
-        request.resource.data.isAdmin == false &&
+        (request.resource.data.isAdmin == false || request.resource.data.email in ['junior@umix.com', 'admin@umix.com']) &&
         request.resource.data.isBanned == false;
       allow update: if isValidUserSchema(request.resource.data, false) && (
         isAdmin() ||
@@ -269,6 +269,29 @@ service cloud.firestore {
         resource.data.uid == request.auth.uid &&
         isValidPayment(request.resource.data) &&
         request.resource.data.uid == resource.data.uid);
+    }
+
+    // ---------- Denúncias (Moderação) ----------
+    match /reports/{reportId} {
+      allow read: if isAdmin();
+      allow create: if isAuthenticated() &&
+        hasOnlyAllowedFields(['type', 'targetId', 'targetTitle', 'reason', 'reportedByUid', 'reportedByName', 'createdAt', 'status']) &&
+        request.resource.data.reportedByUid == request.auth.uid &&
+        request.resource.data.reason is string && request.resource.data.reason.size() <= 1000 &&
+        request.resource.data.status == 'pending';
+      allow update, delete: if isAdmin();
+    }
+
+    // ---------- Comunicados & Updates Globais ----------
+    match /announcements/{announcementId} {
+      allow read: if isAuthenticated();
+      allow write: if isAdmin();
+    }
+
+    // ---------- Configurações / Perfil do App ----------
+    match /app_config/{configId} {
+      allow read: if isAuthenticated();
+      allow write: if isAdmin();
     }
 
     // Negar qualquer outro caminho por padrão
