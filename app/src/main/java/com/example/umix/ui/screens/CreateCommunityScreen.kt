@@ -272,7 +272,7 @@ private fun MemberChip(member: UserProfile, modifier: Modifier = Modifier) {
     }
 }
 
-/** "Junior Gomes" -> "Junior G." */
+/** "Junior Souza" -> "Junior S." */
 private fun shortName(name: String): String {
     val parts = name.trim().split(Regex("\\s+"))
     return if (parts.size >= 2) "${parts.first()} ${parts.last().first()}." else parts.first()

@@ -224,7 +224,7 @@ object SessionCommunityRepository : CommunityRepository {
                 title = "Qual o melhor álbum do Radiohead?",
                 body = "OK Computer ou In Rainbows? Quero saber a opinião da galera.",
                 authorUid = "uid_junior",
-                authorName = "Junior Gomes",
+                authorName = "Junior Souza",
                 authorUsername = "junior",
                 commentsCount = 12,
                 createdAt = System.currentTimeMillis() - 86_400_000

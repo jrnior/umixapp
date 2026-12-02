@@ -83,8 +83,10 @@ object FirebaseAccountRepository : AccountRepository {
                 sampleUser.copy(uid = fbUser.uid)
             } else if (fbUser.email.equals("bruno@umix.com", ignoreCase = true)) {
                 sampleOtherUsers[0].copy(uid = fbUser.uid)
-            } else if (fbUser.email.equals("clara@umix.com", ignoreCase = true)) {
+            } else if (fbUser.email.equals("lissandra@umix.com", ignoreCase = true)) {
                 sampleOtherUsers[1].copy(uid = fbUser.uid)
+            } else if (fbUser.email.equals("clara@umix.com", ignoreCase = true)) {
+                sampleOtherUsers[2].copy(uid = fbUser.uid)
             } else {
                 null
             }
@@ -113,7 +115,7 @@ object FirebaseAccountRepository : AccountRepository {
                 email = cleanEmail,
                 birthDigits = birthDigits,
                 uid = uid,
-                isAdmin = cleanEmail == "junior@umix.com"
+                isAdmin = cleanEmail in listOf("junior@umix.com", "bruno@umix.com", "lissandra@umix.com")
             )
 
             val batch = db.batch()
@@ -146,6 +148,7 @@ object FirebaseAccountRepository : AccountRepository {
                     ?: when (handle) {
                         "junior" -> "junior@umix.com"
                         "bruno" -> "bruno@umix.com"
+                        "lissandra" -> "lissandra@umix.com"
                         "clara", "clara_mpb" -> "clara@umix.com"
                         else -> return Result.failure(AccountException("Usuário @$handle não encontrado"))
                     }
@@ -184,7 +187,7 @@ object FirebaseAccountRepository : AccountRepository {
                         email = resolvedEmail,
                         birthDigits = "",
                         uid = uid,
-                        isAdmin = resolvedEmail == "junior@umix.com"
+                        isAdmin = resolvedEmail in listOf("junior@umix.com", "bruno@umix.com", "lissandra@umix.com")
                     )
                 }
                 runCatching {
@@ -231,6 +234,7 @@ object FirebaseAccountRepository : AccountRepository {
                     ?: when (handle) {
                         "junior" -> "junior@umix.com"
                         "bruno" -> "bruno@umix.com"
+                        "lissandra" -> "lissandra@umix.com"
                         "clara", "clara_mpb" -> "clara@umix.com"
                         else -> return Result.failure(AccountException("Usuário @$handle não encontrado"))
                     }
@@ -249,7 +253,8 @@ object FirebaseAccountRepository : AccountRepository {
     private fun getSampleProfileFor(email: String, pass: String): UserProfile? = when (email) {
         "junior@umix.com" -> if (pass == "junior123") sampleUser else null
         "bruno@umix.com" -> if (pass == "123456") sampleOtherUsers[0] else null
-        "clara@umix.com" -> if (pass == "123456") sampleOtherUsers[1] else null
+        "lissandra@umix.com" -> if (pass == "123456") sampleOtherUsers[1] else null
+        "clara@umix.com" -> if (pass == "123456") sampleOtherUsers[2] else null
         else -> null
     }
 

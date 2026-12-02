@@ -306,7 +306,7 @@ object SessionPostRepository : PostRepository {
         FeedPost(
             id = "post_junior_1",
             authorUid = "uid_junior",
-            authorName = "Junior Gomes",
+            authorName = "Junior Souza",
             authorUsername = "junior",
             authorIsPremium = true,
             album = Album(
@@ -330,10 +330,10 @@ object SessionPostRepository : PostRepository {
     private val commentsMap = mutableMapOf(
         "post_bruno_1" to mutableListOf(
             PostComment("c1", "post_bruno_1", "uid_clara", "Clara Mendes", "clara_mpb", false, "Concordo demais! Faixa 3 é viciante."),
-            PostComment("c2", "post_bruno_1", "uid_junior", "Junior Gomes", "junior", true, "Produção impecável mesmo.")
+            PostComment("c2", "post_bruno_1", "uid_junior", "Junior Souza", "junior", true, "Produção impecável mesmo.")
         ),
         "post_clara_1" to mutableListOf(
-            PostComment("c3", "post_clara_1", "uid_bruno", "Bruno Batista", "bruno", true, "Já coloquei na minha playlist!")
+            PostComment("c3", "post_clara_1", "uid_bruno", "Bruno Assis", "bruno", true, "Já coloquei na minha playlist!")
         )
     )
 

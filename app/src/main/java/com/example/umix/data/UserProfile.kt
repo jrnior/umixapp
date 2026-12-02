@@ -216,7 +216,7 @@ fun toHandle(name: String): String =
 /** Conta ADM de exemplo na sessão (login: junior@umix.com / junior123). */
 val sampleUser = UserProfile(
     uid = "uid_junior",
-    name = "Junior Gomes",
+    name = "Junior Souza",
     username = "junior",
     email = "junior@umix.com",
     birthDate = "05/08/2000",
@@ -230,7 +230,7 @@ val sampleUser = UserProfile(
     postCount = 2,
     followers = 1200,
     following = 340,
-    followingUids = listOf("uid_bruno"),
+    followingUids = listOf("uid_bruno", "uid_lissandra"),
     artistOfMonth = ArtistOfMonth("Radiohead", 500, "Radiohead OK Computer"),
     reviews = listOf(
         ProfileReview(
@@ -283,7 +283,7 @@ val sampleUser = UserProfile(
             createdBy = "junior",
             createdByUid = "uid_junior",
             memberUids = listOf("uid_junior", "uid_bruno"),
-            memberNames = listOf("Junior Gomes", "Bruno Batista")
+            memberNames = listOf("Junior Souza", "Bruno Assis")
         ),
         ProfileCommunity(
             id = "comm_vinil",
@@ -294,7 +294,7 @@ val sampleUser = UserProfile(
             createdBy = "bruno",
             createdByUid = "uid_bruno",
             memberUids = listOf("uid_junior", "uid_bruno"),
-            memberNames = listOf("Junior Gomes", "Bruno Batista")
+            memberNames = listOf("Junior Souza", "Bruno Assis")
         ),
         ProfileCommunity(
             id = "comm_mpb",
@@ -305,7 +305,7 @@ val sampleUser = UserProfile(
             createdBy = "clara_mpb",
             createdByUid = "uid_clara",
             memberUids = listOf("uid_junior", "uid_clara"),
-            memberNames = listOf("Junior Gomes", "Clara Mendes")
+            memberNames = listOf("Junior Souza", "Clara Mendes")
         ),
     ),
 )
@@ -313,7 +313,7 @@ val sampleUser = UserProfile(
 val sampleOtherUsers = listOf(
     UserProfile(
         uid = "uid_bruno",
-        name = "Bruno Batista",
+        name = "Bruno Assis",
         username = "bruno",
         email = "bruno@umix.com",
         birthDate = "14/03/1999",
@@ -321,6 +321,7 @@ val sampleOtherUsers = listOf(
         joinedYear = 2025,
         bio = "Pop, R&B e lançamentos da sexta-feira. Sempre de olho nas novidades!",
         isPremium = true,
+        isAdmin = true,
         avatarUrl = null,
         bannerUrl = null,
         postCount = 14,
@@ -343,6 +344,27 @@ val sampleOtherUsers = listOf(
         communities = listOf(sampleUser.communities[0], sampleUser.communities[1])
     ),
     UserProfile(
+        uid = "uid_lissandra",
+        name = "Lissandra Esther",
+        username = "lissandra",
+        email = "lissandra@umix.com",
+        birthDate = "10/10/2002",
+        sign = "libra",
+        joinedYear = 2026,
+        bio = "Amante de indie rock, pop alternativo e novidades musicais.",
+        isPremium = true,
+        isAdmin = true,
+        avatarUrl = null,
+        bannerUrl = null,
+        postCount = 5,
+        followers = 650,
+        following = 180,
+        artistOfMonth = null,
+        reviews = emptyList(),
+        playlists = emptyList(),
+        communities = emptyList()
+    ),
+    UserProfile(
         uid = "uid_clara",
         name = "Clara Mendes",
         username = "clara_mpb",
@@ -352,6 +374,7 @@ val sampleOtherUsers = listOf(
         joinedYear = 2026,
         bio = "MPB, K-Pop e trilhas sonoras. Avaliando cada faixa com carinho.",
         isPremium = false,
+        isAdmin = false,
         avatarUrl = null,
         bannerUrl = null,
         postCount = 9,

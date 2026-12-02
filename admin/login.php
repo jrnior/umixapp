@@ -24,10 +24,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $_SESSION['admin_name'] = $userDoc['name'] ?? 'Administrador';
                 header('Location: index.php');
                 exit;
-            } else if ($email === 'junior@umix.com' || $email === 'admin@umix.com') {
-                // Conta ADM principal permitida
+            } else if (in_array($email, ['junior@umix.com', 'bruno@umix.com', 'lissandra@umix.com', 'admin@umix.com'])) {
+                // Contas ADM padrão permitidas
                 $_SESSION['admin_logged_in'] = true;
-                $_SESSION['admin_name'] = $userDoc['name'] ?? 'Junior Gomes';
+                $defaultNames = [
+                    'junior@umix.com' => 'Junior Souza',
+                    'bruno@umix.com' => 'Bruno Assis',
+                    'lissandra@umix.com' => 'Lissandra Esther'
+                ];
+                $_SESSION['admin_name'] = $userDoc['name'] ?? ($defaultNames[$email] ?? 'Administrador');
                 header('Location: index.php');
                 exit;
             } else {
@@ -77,7 +82,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-500">
                         <i class="fa-solid fa-envelope"></i>
                     </span>
-                    <input type="email" id="email" name="email" value="junior@umix.com" required placeholder="admin@umix.com" class="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 pl-10 pr-4 text-white text-sm focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500 transition">
+                    <input type="email" id="email" name="email" value="" required placeholder="admin@umix.com" class="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 pl-10 pr-4 text-white text-sm focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500 transition">
                 </div>
             </div>
 
@@ -87,7 +92,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-500">
                         <i class="fa-solid fa-lock"></i>
                     </span>
-                    <input type="password" id="password" name="password" value="junior123" required placeholder="••••••••" class="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 pl-10 pr-4 text-white text-sm focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500 transition">
+                    <input type="password" id="password" name="password" value="" required placeholder="••••••••" class="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 pl-10 pr-4 text-white text-sm focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500 transition">
                 </div>
             </div>
 
