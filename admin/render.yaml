@@ -1,0 +1,7 @@
+services:
+  - type: web
+    name: umix-admin-panel
+    env: php
+    plan: free
+    buildCommand: ""
+    startCommand: php -S 0.0.0.0:$PORT -t .
