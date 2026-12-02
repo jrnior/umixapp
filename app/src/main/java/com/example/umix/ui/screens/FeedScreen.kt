@@ -15,9 +15,11 @@ import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,6 +50,7 @@ private enum class FeedFilter(val label: String) {
  * Tela de posts de outros usuários (feed da comunidade): mostra reviews públicas,
  * permite curtir, abrir detalhes para comentar, abrir o álbum e visitar o perfil do autor.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FeedScreen(
     currentUser: UserProfile,
@@ -60,6 +63,7 @@ fun FeedScreen(
     val scope = rememberCoroutineScope()
     val allPosts by Posts.repository.posts.collectAsState()
     var filter by remember { mutableStateOf(FeedFilter.All) }
+    var refreshing by remember { mutableStateOf(false) }
 
     val filtered = remember(allPosts, filter, currentUser.followingUids) {
         when (filter) {
@@ -71,27 +75,38 @@ fun FeedScreen(
         }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(UmixCream)
-            .safeDrawingPadding()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp)
-            .padding(bottom = 32.dp)
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
-            IconButton(onClick = onClose, modifier = Modifier.offset(x = (-10).dp)) {
-                Icon(Icons.Outlined.Close, contentDescription = "Fechar", tint = UmixInk)
+    PullToRefreshBox(
+        isRefreshing = refreshing,
+        onRefresh = {
+            scope.launch {
+                refreshing = true
+                kotlinx.coroutines.delay(700)
+                refreshing = false
             }
-            Text(
-                text = "Posts da comunidade",
-                style = TextStyle(fontFamily = Fraunces, fontWeight = FontWeight.Bold, fontSize = 21.sp),
-                color = UmixTextDark
-            )
-        }
+        },
+        modifier = Modifier.fillMaxSize()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(UmixCream)
+                .safeDrawingPadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 32.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
+                IconButton(onClick = onClose, modifier = Modifier.offset(x = (-10).dp)) {
+                    Icon(Icons.Outlined.Close, contentDescription = "Fechar", tint = UmixInk)
+                }
+                Text(
+                    text = "Posts da comunidade",
+                    style = TextStyle(fontFamily = Fraunces, fontWeight = FontWeight.Bold, fontSize = 21.sp),
+                    color = UmixTextDark
+                )
+            }
 
-        Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FeedFilter.entries.forEach { item ->
                 val selected = filter == item
@@ -145,6 +160,7 @@ fun FeedScreen(
             }
         }
     }
+  }
 }
 
 @Composable

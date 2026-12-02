@@ -193,6 +193,11 @@ require_once 'includes/header.php';
 
                             <td class="py-4 px-6 text-right">
                                 <div class="flex items-center justify-end space-x-2">
+                                    <!-- Ver Atividades / Detalhes -->
+                                    <a href="user-detail.php?uid=<?= htmlspecialchars($uid) ?>" title="Ver Atividades e Detalhes" class="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700 transition">
+                                        <i class="fa-solid fa-eye text-xs"></i>
+                                    </a>
+
                                     <!-- Alternar Premium -->
                                     <form method="POST" class="inline">
                                         <input type="hidden" name="target_uid" value="<?= htmlspecialchars($uid) ?>">
