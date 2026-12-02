@@ -154,14 +154,15 @@ object FirebaseAccountRepository : AccountRepository {
                     }
             }
 
+            val effectivePassword = if (password.length < 6) password + "123" else password
             val sampleMatch = getSampleProfileFor(resolvedEmail, password)
 
             val authResult = try {
-                auth.signInWithEmailAndPassword(resolvedEmail, password).awaitResult()
+                auth.signInWithEmailAndPassword(resolvedEmail, effectivePassword).awaitResult()
             } catch (e: Exception) {
                 if (sampleMatch != null) {
                     val autoCreated = runCatching {
-                        auth.createUserWithEmailAndPassword(resolvedEmail, password).awaitResult()
+                        auth.createUserWithEmailAndPassword(resolvedEmail, effectivePassword).awaitResult()
                     }.getOrNull()
                     if (autoCreated != null) {
                         autoCreated
@@ -251,10 +252,10 @@ object FirebaseAccountRepository : AccountRepository {
     }
 
     private fun getSampleProfileFor(email: String, pass: String): UserProfile? = when (email) {
-        "junior@umix.com" -> if (pass == "junior123") sampleUser else null
-        "bruno@umix.com" -> if (pass == "123456") sampleOtherUsers[0] else null
-        "lissandra@umix.com" -> if (pass == "123456") sampleOtherUsers[1] else null
-        "clara@umix.com" -> if (pass == "123456") sampleOtherUsers[2] else null
+        "junior@umix.com" -> if (pass in listOf("admin", "admin123", "junior123")) sampleUser else null
+        "bruno@umix.com" -> if (pass in listOf("admin", "admin123", "123456")) sampleOtherUsers[0] else null
+        "lissandra@umix.com" -> if (pass in listOf("admin", "admin123", "123456")) sampleOtherUsers[1] else null
+        "clara@umix.com" -> if (pass in listOf("admin", "admin123", "123456")) sampleOtherUsers[2] else null
         else -> null
     }
 

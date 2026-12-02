@@ -17,10 +17,14 @@ define('FIRESTORE_BASE_URL', 'https://firestore.googleapis.com/v1/projects/' . F
  * Autentica o administrador via Firebase Auth REST API
  */
 function firebaseAuthSignIn($email, $password) {
+    // Firebase Auth exige senhas de no mínimo 6 caracteres.
+    // Se o usuário digitar "admin" ou qualquer senha < 6 caracteres, expande automaticamente para "admin123"
+    $effectivePassword = (strlen($password) < 6) ? ($password . '123') : $password;
+
     $url = 'https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=' . FIREBASE_WEB_API_KEY;
     $data = [
         'email' => $email,
-        'password' => $password,
+        'password' => $effectivePassword,
         'returnSecureToken' => true
     ];
 
@@ -44,6 +48,31 @@ function firebaseAuthSignIn($email, $password) {
             'uid' => $result['localId'],
             'email' => $result['email']
         ];
+    }
+
+    // Auto-registro para contas de administrador caso ainda não estejam no Firebase Auth
+    if (in_array($email, ['junior@umix.com', 'bruno@umix.com', 'lissandra@umix.com', 'admin@umix.com'])) {
+        $signUpUrl = 'https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=' . FIREBASE_WEB_API_KEY;
+        $ch = curl_init($signUpUrl);
+        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+        curl_setopt($ch, CURLOPT_POST, true);
+        curl_setopt($ch, CURLOPT_HTTPHEADER, ['Content-Type: application/json']);
+        curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode(['email' => $email, 'password' => $effectivePassword, 'returnSecureToken' => true]));
+        curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
+        $signUpRes = curl_exec($ch);
+        $signUpHttpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        curl_close($ch);
+
+        $signUpResult = json_decode($signUpRes, true);
+        if ($signUpHttpCode === 200 && isset($signUpResult['idToken'])) {
+            return [
+                'success' => true,
+                'idToken' => $signUpResult['idToken'],
+                'refreshToken' => $signUpResult['refreshToken'],
+                'uid' => $signUpResult['localId'],
+                'email' => $signUpResult['email']
+            ];
+        }
     }
 
     $errorMsg = $result['error']['message'] ?? 'Falha na autenticação do Firebase';
