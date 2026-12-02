@@ -136,6 +136,17 @@ fun PublicProfileScreen(
                                 .padding(horizontal = 10.dp, vertical = 2.dp)
                         )
                     }
+                    loaded.badges.forEach { badge ->
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = badge,
+                            style = TextStyle(fontFamily = Montserrat, fontWeight = FontWeight.Bold, fontSize = 9.sp),
+                            color = UmixNavy,
+                            modifier = Modifier
+                                .background(UmixYellowBright, RoundedCornerShape(6.dp))
+                                .padding(horizontal = 7.dp, vertical = 2.dp)
+                        )
+                    }
                 }
                 Spacer(Modifier.height(4.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {

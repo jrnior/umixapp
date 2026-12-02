@@ -153,6 +153,18 @@ fun ProfileScreen(
                             .padding(horizontal = 12.dp, vertical = 2.dp)
                     )
                 }
+                user.badges.forEach { badge ->
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = badge,
+                        style = TextStyle(fontFamily = Montserrat, fontWeight = FontWeight.Bold, fontSize = 9.sp),
+                        color = UmixNavy,
+                        modifier = Modifier
+                            .offset(y = (-6).dp)
+                            .background(UmixYellowBright, RoundedCornerShape(6.dp))
+                            .padding(horizontal = 7.dp, vertical = 2.dp)
+                    )
+                }
             }
 
             // ---------- signo · entrou em · @usuário ----------

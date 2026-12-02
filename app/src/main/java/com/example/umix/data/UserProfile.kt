@@ -21,6 +21,8 @@ data class UserProfile(
     val isBanned: Boolean = false,
     val avatarUrl: String?,
     val bannerUrl: String?,        // capa do topo (header premium)
+    val accentColor: String? = null, // cor customizada do perfil premium (ex: "#F4A261")
+    val badges: List<String> = emptyList(), // medalhas do perfil (ex: "VIP", "Curador")
     val postCount: Int,
     val followers: Int,
     val following: Int,

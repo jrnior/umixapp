@@ -73,13 +73,13 @@ service cloud.firestore {
     function isValidUserSchema(data, isPrivate) {
       let publicKeys = [
         'uid', 'name', 'username', 'sign', 'joinedYear', 'bio',
-        'isPremium', 'isAdmin', 'isBanned', 'avatarUrl', 'bannerUrl',
+        'isPremium', 'isAdmin', 'isBanned', 'avatarUrl', 'bannerUrl', 'accentColor', 'badges',
         'postCount', 'followers', 'following', 'followingUids',
         'artistOfMonth', 'reviews', 'playlists', 'communities'
       ];
       let privateKeys = [
         'uid', 'name', 'username', 'email', 'birthDate', 'sign', 'joinedYear', 'bio',
-        'isPremium', 'isAdmin', 'isBanned', 'avatarUrl', 'bannerUrl',
+        'isPremium', 'isAdmin', 'isBanned', 'avatarUrl', 'bannerUrl', 'accentColor', 'badges',
         'postCount', 'followers', 'following', 'followingUids',
         'artistOfMonth', 'reviews', 'playlists', 'communities'
       ];
