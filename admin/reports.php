@@ -16,8 +16,33 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if (!empty($reportId) && !empty($action)) {
         if ($action === 'approve') {
+            $report = getFirestoreDocument('reports', $reportId);
+            $type = $report['type'] ?? 'post';
+            $targetId = $report['targetId'] ?? '';
+
+            if ($type === 'user' && !empty($targetId)) {
+                // Denúncia de Perfil aceita -> suspende/bane o perfil do usuário imediatamente
+                saveFirestoreDocument('users', $targetId, ['isBanned' => true]);
+                saveFirestoreDocument('users_public', $targetId, ['isBanned' => true]);
+                $message = 'Denúncia de Perfil APROVADA! O usuário foi suspenso/banido automaticamente.';
+            } elseif ($type === 'comment' && !empty($targetId)) {
+                // Denúncia de Comentário aceita -> remove o comentário do Firestore
+                if (strpos($targetId, '/') !== false) {
+                    list($postId, $commentId) = explode('/', $targetId, 2);
+                    deleteFirestoreDocument("posts/{$postId}/comments", $commentId);
+                } else {
+                    deleteFirestoreDocument('comments', $targetId);
+                }
+                $message = 'Denúncia de Comentário APROVADA! O comentário foi removido do aplicativo.';
+            } elseif ($type === 'post' && !empty($targetId)) {
+                // Denúncia de Post aceita -> remove a publicação do Firestore
+                deleteFirestoreDocument('posts', $targetId);
+                $message = 'Denúncia de Publicação APROVADA! O post foi removido do aplicativo.';
+            } else {
+                $message = 'Denúncia APROVADA com sucesso.';
+            }
+
             saveFirestoreDocument('reports', $reportId, ['status' => 'approved', 'moderatedAt' => time()]);
-            $message = 'Denúncia APROVADA! O conteúdo foi marcado para remoção e ação disciplinar.';
         } elseif ($action === 'reject') {
             saveFirestoreDocument('reports', $reportId, ['status' => 'rejected', 'moderatedAt' => time()]);
             $message = 'Denúncia REJEITADA e descartada com sucesso.';

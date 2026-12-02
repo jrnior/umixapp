@@ -350,7 +350,7 @@ fun ReviewDetailScreen(
                                         modifier = Modifier
                                             .size(14.dp)
                                             .clickable {
-                                                reportingItem = "comment" to (c.id to "Comentário de @${c.authorUsername}: ${c.text.take(30)}")
+                                                reportingItem = "comment" to ("${linkedPostId}/${c.id}" to "Comentário de @${c.authorUsername}: ${c.text.take(30)}")
                                             }
                                     )
 

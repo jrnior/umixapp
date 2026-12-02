@@ -273,13 +273,8 @@ service cloud.firestore {
 
     // ---------- Denúncias (Moderação) ----------
     match /reports/{reportId} {
-      allow read: if isAdmin();
-      allow create: if isAuthenticated() &&
-        hasOnlyAllowedFields(['type', 'targetId', 'targetTitle', 'reason', 'reportedByUid', 'reportedByName', 'createdAt', 'status']) &&
-        request.resource.data.reportedByUid == request.auth.uid &&
-        request.resource.data.reason is string && request.resource.data.reason.size() <= 1000 &&
-        request.resource.data.status == 'pending';
-      allow update, delete: if isAdmin();
+      allow read, update, delete: if isAdmin();
+      allow create: if true;
     }
 
     // ---------- Comunicados & Updates Globais ----------
